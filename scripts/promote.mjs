@@ -22,9 +22,10 @@
  * each timed-out case once, alone, at twice its limit, and the promotion reads that result. What is
  * left of a red is read off the row's own fields and written into `host_fate`, apart from the
  * semantic reds: a `crashed` case (a signal ended it) is a red and blocks the publish; a timed-out
- * case is `hung` when it spent under a quarter of its wall on CPU and `load-induced` when it spent
- * more (or passed once alone), and only `hung` is a red; one the host read no CPU for is
- * `unmeasured` -- neither red nor green -- and the record says so rather than choosing.
+ * case is `hung` when it spent under a quarter of its wall on CPU, `runaway` when it spent several
+ * times the CPU its last passing run can have used, and `load-induced` otherwise (or when it passed
+ * once alone); `hung` and `runaway` are reds. One the host read no CPU for is `unmeasured` --
+ * neither red nor green -- and the record says so rather than choosing.
  *
  * Beside the reading the promotion compile-checks the same commit once more, in a tree of its own:
  * the lanes, the merge batches and the layer all build Release, which compiles the diagnostic
@@ -1234,6 +1235,15 @@ function parseSignalReds(text) {
 const HUNG_CPU_SHARE = 0.25
 
 /**
+ * How many times the wall of its last passing run a timed-out case may spend on CPU before it is
+ * read as doing more work rather than as slowed. A busy host stretches a case's wall, not the CPU
+ * the case needs, and the wall of the run that passed is what that run's CPU fitted in; a loop that
+ * does not end spends CPU for as long as the bound lets it. The room left covers a back end that
+ * computes on several threads and a core shared with another case.
+ */
+const RUNAWAY_CPU_TIMES = 3
+
+/**
  * The signal that ended a red case, where one did: the row's own name for it, or `null` for a case
  * that ran and was judged. A case the runner's bound killed is a timeout first -- the bound, not the
  * signal, is what a reader needs to know -- so it is read as a timeout here and not as a crash; the
@@ -1630,6 +1640,18 @@ function notComparableRows(text) {
     return rows
 }
 
+/** The wall of every case a durations table reads as passed, by case key. */
+function passedWalls(text) {
+    const walls = new Map()
+    for (const line of String(text || '').split('\n')) {
+        if (!line || line.startsWith('#')) continue
+        const [plan, test, status, childMs] = line.split('\t')
+        const wall = Number(childMs)
+        if (plan && test && status === 'pass' && wall > 0) walls.set(KEY(plan, test), wall)
+    }
+    return walls
+}
+
 /**
  * The names excused as "not comparable" by the promotion before this one **and** by the one before
  * that: two silent exemptions in a row. A name that reads same-status twice is not judged, and a
@@ -1903,6 +1925,9 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     //   `hung`         the bound ended it while it was doing nothing: the row carries the case's
     //                  own CPU beside the wall it ran, and a case waiting on a lock, a peer or a
     //                  poll spends almost none of its wall on CPU.
+    //   `runaway`      it spent `RUNAWAY_CPU_TIMES` times or more the wall of its last passing run
+    //                  on CPU: a slow window does not add work, so the case does more than it did
+    //                  -- a loop that does not end, or a cost that grew. A red.
     //   `load-induced` it spent most of its wall on CPU and the host took the rest -- the case
     //                  was working and the window was slow. Not judged, not dispatched.
     //   `unmeasured`   the host read no CPU for it: a null is not a zero, and a platform that
@@ -1917,6 +1942,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     const timeoutRows = rows.filter((row) => row.status === 'fail' && row.timed_out === true)
     const crashed = []
     const hung = []
+    const runaway = []
     const loadInducedList = []
     const unmeasured = []
     const rerunCases = []
@@ -1938,6 +1964,10 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
             `[crashed] ${name}: a signal ended it (signal=${deathOf(row)}) -- a red of its own, not a timeout`,
         )
     }
+    const passedBefore =
+        timeoutRows.length > 0 && previous && previous.n > 0
+            ? passedWalls(durationsTextOf(repo, reportsRef, config.reports, previous.n, config.remote, (line) => appendLog(dir, line))?.text)
+            : new Map()
     const judgeTimeout = (row, how) => {
         const key = KEY(row.plan, row.test)
         const name = `${row.plan}/${row.test}`
@@ -1959,6 +1989,16 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
                 dir,
                 `[timeout] ${name}: hung -- ${Math.round(share.cpu_ms)} ms of CPU in ${Math.round(share.wall_ms)} ms ` +
                     `(${pc}%), under the ${Math.round(HUNG_CPU_SHARE * 100)}% line`,
+            )
+            return
+        }
+        const before = passedBefore.get(key)
+        if (before !== undefined && share.cpu_ms >= before * RUNAWAY_CPU_TIMES) {
+            runaway.push({ case: name, cpu_ms: share.cpu_ms, wall_ms: share.wall_ms, passed_wall_ms: before })
+            appendLog(
+                dir,
+                `[timeout] ${name}: runaway -- ${Math.round(share.cpu_ms)} ms of CPU, and promotion ${previous.n} passed it in ` +
+                    `${Math.round(before)} ms of wall; at ${RUNAWAY_CPU_TIMES} times or more the case does more work than it did`,
             )
             return
         }
@@ -2024,14 +2064,16 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
         judgeTimeout(got || row, again)
     }
     let hostFate = null
-    if (crashed.length > 0 || hung.length > 0 || loadInducedList.length > 0 || unmeasured.length > 0) {
+    if (crashed.length > 0 || hung.length > 0 || runaway.length > 0 || loadInducedList.length > 0 || unmeasured.length > 0) {
         hostFate = {
             judged_by: "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
             rule:
                 `crashed: a signal ended it. hung: timed out with cpu/wall < ${HUNG_CPU_SHARE}. ` +
-                `load-induced: timed out with cpu/wall >= ${HUNG_CPU_SHARE}, or passed once alone. ` +
+                `runaway: timed out with cpu >= ${RUNAWAY_CPU_TIMES} times the wall of its last passing run. ` +
+                `load-induced: timed out with cpu/wall >= ${HUNG_CPU_SHARE} and not runaway, or passed once alone. ` +
                 `unmeasured: no CPU reading on this host -- neither red nor green.`,
             hung_cpu_share: HUNG_CPU_SHARE,
+            runaway_cpu_times: RUNAWAY_CPU_TIMES,
             // A crash in this shape is often the host's memory killing the child, and telling that
             // from a crash in the code needs the memory the host had at that moment. The runner
             // reports no such figure and this flow does not carry a new instrument for it (rule
@@ -2040,6 +2082,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
             memory_reason: 'absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow',
             crashed,
             hung,
+            runaway,
             load_induced: loadInducedList,
             unmeasured,
             ...(rerunCases.length > 0
@@ -2217,6 +2260,7 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
             ? {
                   crashed: crashed.length,
                   hung: hung.length,
+                  runaway: runaway.length,
                   load_induced: loadInducedList.length,
                   unmeasured: unmeasured.length,
               }
