@@ -86,11 +86,6 @@ do = "vmap 补 linear、softmax、log_softmax、layer_norm 规则（四后端 ba
 done = "四条规则四后端 batch 对照绿；例入现有计划；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
 
 [[card]]
-id = "C-1216-1547"
-do = "固定形状结构体 Theta 下 `optim.update<Theta,Theta>` 报 ReturnNeedsConversion（optim.cml:162，6 字段丢形状）；字段改 `f64[...]` 才跑。最小例先证红；修或按名拒；不丢形状。"
-done = "四后端 `optim.update<Theta,Theta>` 固定形状 Theta 过（或按名拒）；最小例入计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1548"
 do = "neural-ode jit 训练 300s 超时（nvm/fvm/prl 跑完）：量编译 vs 执行各多少秒，定位慢在哪（编译/lift/求导）；修或按名拒；排 1547 后。"
 done = "四后端同等规模跑完或按名拒；编译/执行各多少秒原文；最小例/计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

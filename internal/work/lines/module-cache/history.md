@@ -1075,3 +1075,9 @@
 ## 2027-01-02T14:32+08:00 D-0102-154 开 1534（缓存读回失败静默降级与重复代码）→ stream 1465 后同人做
 - **C-1216-1534**：① `builder_cache.cpp:4355-4426` 任一步失败只记日志并置 `pending.built`、其余名不再读 → 整单元丢记录、按源码从头编、`--trace` 说明原因、调试版断言；② `builder_when.cpp:1355` 取不到函数体不折叠照常返回 → 同上；③ 导入加载三份（:5725/:7230/:7379）合一份，只接 `BuildAbortException`/`Diagnostic`、不用 `catch(...)`，删 `adoptCatalogueImports`；④ 读源文本三份（:4126/:4255/:4642）合一份，"同名第几个"改记录行自带声明序号直接取（**与 1494 新记录格式一起落**）。加例：人为弄坏一行记录，结果与冷编译逐字相同。
 - **1498 中途边界（fact-query）**：头整头上移 `camel/runtime/rule_templates.h`（无 compile 类型、`rhsBuilder`→`shared_ptr<void>`、3 条 module→compiler include 边已 0、layer 总债 6→3 余 3 既有 kernel-internal）；`rule_templates.cpp` 留 `src/compile/src/gir/`（依赖 builder.h/encode.h/static_expand.h），定义改 `camel::runtime`；rewrite/transforms 仍带 CMake COMPILER 链接实现符号。**裁**：按卡面 done（3 真用边不含 compiler 头、module→compiler 0 边）——`.cpp` 不必迁 kernel；交回写明"符号仍链 COMPILER"；若变换读侧符号落在 compiler .cpp 且能小拆则单笔拆到 runtime，否则列后续。
+
+## 2027-01-02T19:44+08:00 关卡 C-1216-1534（f53c895b11）：Landed f53c895b11 in batch 49.
+
+## 2027-01-02T19:44+08:00 批 49 落 `f53c895b11`：1534 关（读回缓存收口）
+- **1534（stream-s3-fuse，module-cache）关闭**：`1a840d76fa`（基 `ca8e9f5ac9`，1 笔 9 文件 src +334/−243 净 +91；mt 对 `71dabcb1dc` 净 `8bbfca4054`）；旧 `24fff8c6ca`/`-AllowStaleTool` 读数作废；点名 33 计划/51 例 0 红四后端（run `20270102_190227_46036_0m2e`，自己工具）；`-Changed -ChangedBase ca8e` 39 计划/4239 例 vs 7145 = 59.3% <2/3 **合法未跑**；guards/doc-links/traces/AST 0；A/B warm fib 1992 ms/compile 49.3 ms，readback 1.58 ms=3.2%；④ 留 1494 C1；落点读回缓存收口。
+- 1409 换底准备完（`D:\Temp\c1409\checklist.md` + conflict-notes：1500 含 1431 重交版事实层；8 文件冲突：facts.cn.md、modules-units.cn.md、unit_cache.h、builder.h、builder_cache.cpp、effect_analysis.cpp、core_facts.h、unit-cache-record.mjs；并轨：保留 1500 钩子/消费、数据取 record 4、`recordedFreelyArranged_` 与 `recordedGraphFactsOf` 并一处；`-Changed` 估 47 计划/4550 = 63.5% 合法未跑；点名 34 计划=32 module_cache_*+instance_arg_order+unitcache）；**等 1500 落点**。1533② 等 1491②。

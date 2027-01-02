@@ -40,11 +40,6 @@ do = "daily-all 12-30（84e3abcefc）新慢层红：modules.stdlib_registry 的 
 done = "仍红→根因+修好；转绿→读数+关闭理由。"
 
 [[card]]
-id = "C-1216-1313"
-do = "daily-all 12-30（84e3abcefc）新慢层红：smoke.core 的 gir.gir_snapshot（快照差）、gir.rgir_snapshot（边数 38≠39；原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修/对快照（规则 29），转绿→关并记读数。"
-done = "仍红→根因+修好；转绿→读数+关闭理由。"
-
-[[card]]
 id = "C-1216-1327"
 do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流、元组成员取出三形，调用处看得到代码时算出导数值（2.0）；摘三例 guard known_fail（4 后端）；代码真不可知仍按名拒（含 jvp/transpose 直接传闭包被求值值者，现抛 PassInternalError）；guard_vjp_pullback（切分时回传函数成形参端口）。"
 done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_fail 摘除；不可知仍按名拒；规则 29/30；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree。"
