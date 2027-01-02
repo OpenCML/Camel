@@ -337,9 +337,9 @@ class GCGraphManager {
     /// of the programs that hold them, oldest first: what a graph-only `programForFacts` asks
     /// instead of walking `programs_`. A program enters it once when it becomes readable; its
     /// number is taken out when it is forgotten, and the sweep that frees it releases its number,
-    /// so an entry that still names it resolves to no program and the read skips it. The entry
-    /// records that the program held the graph when it became readable, and a reader still checks
-    /// `holds` against the graph it was asked about.
+    /// so the read drops the entries that name no live program, while the row is in hand. The
+    /// entry records that the program held the graph when it became readable, and a reader still
+    /// checks `holds` against the graph it was asked about.
     mutable std::unordered_map<const GCGraph *, std::vector<std::uint64_t>> graphHolders_;
     /// Records `program` as a holder of every graph it holds, once; the caller holds `mutex_`.
     void indexHoldersLocked(const Program *program);
