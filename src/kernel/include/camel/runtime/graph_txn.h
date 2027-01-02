@@ -103,7 +103,9 @@ class GraphTransaction {
     /// loop ends at being the state after the last round. The node stands at `at`, its type is the
     /// type of `initial`, and `round` builds the round in the body region it is handed, answering
     /// the state the next round starts from. A value of `kInvalidNodeRef` says the construction was
-    /// refused: a sequence that is not a collection, or a round that answered no value.
+    /// refused: a sequence that is not a collection, or a round that answered no value. A refused
+    /// loop leaves nothing: the loop it was making, the nodes its round wrote, and its body region
+    /// are gone, and the draft is left at the place it was handed.
     ///
     /// The loop is the shape the graph model states (camel/runtime/loop.h): a `FOR` over the
     /// collection's elements, its body region owning the element and state ports and yielding the
@@ -161,18 +163,37 @@ class GraphTransaction {
     /// A choice at `at`: `selector` chooses one of `armCount` arms; `arms` builds arm `arm` in the
     /// region it is handed and answers the arm's value. The value's type is the arms' type, taken
     /// from the first arm; a caller hands `type` when the arms are written in types the caller
-    /// knows to be the value's (a refinement). Refused when an arm answers no live value.
+    /// knows to be the value's (a refinement).
+    ///
+    /// `close`, when given, runs once after every arm is written and before the choice is written,
+    /// with the arm regions and the arm results. It may write in an arm region (it sets the place
+    /// it inserts into to the arm region it writes in; this sets that place back to the choice's
+    /// region when the hook returns), move an arm's result to a node it wrote in that arm's region,
+    /// and answers the choice's type: the choice's type is the hook's, not the arms' or `type`'s.
+    /// A hook answering no type, or results that are not live nodes of the arm region they are
+    /// handed on for, refuses the choice.
+    ///
+    /// Refused (kInvalidNodeRef) when an arm answers no live value, when the type is named by
+    /// neither the hook nor the caller and the first arm's value has none, or when the hook refuses
+    /// as above. A refused choice leaves nothing: the node it was making, the nodes its arms and
+    /// its hook wrote, and the regions it opened are gone, and the draft is left at the place it
+    /// was handed.
     gc_node_ref_t pick(
         const At &at, gc_node_ref_t selector, size_t armCount,
         const std::function<gc_node_ref_t(size_t arm, const At &armAt)> &arms,
-        camel::core::type::Type *type = nullptr);
+        camel::core::type::Type *type = nullptr,
+        const std::function<camel::core::type::Type *(
+            std::span<const uint32_t> armRegions, std::vector<gc_node_ref_t> &results)> &close =
+            {});
 
     /// A repetition at `at`: `spaces` are its normal inputs (the iteration space, and a range's
     /// bounds after it), `elements` are the types of the element ports its body region is handed
     /// (one port per type), the rounds join as `body` says, and `round` builds the body in the
     /// region it is handed, answering the value of the round. The value's type is `type`; when the
     /// caller names none it is the array of the round's value. The body's region hands its
-    /// elements and the port its rounds are counted in through `round`.
+    /// elements and the port its rounds are counted in through `round`. A refused repetition
+    /// (kInvalidNodeRef) leaves nothing: the ports it made, the nodes its round wrote, and its body
+    /// region are gone, and the draft is left at the place it was handed.
     gc_node_ref_t each(
         const At &at, const GCEachBody &body, std::span<const gc_node_ref_t> spaces,
         std::span<camel::core::type::Type *const> elements,
@@ -212,12 +233,24 @@ class GraphTransaction {
     /// Refused (false) when `value` is no live node of this graph.
     bool exit(gc_node_ref_t value);
 
+    /// Why `replace` or `erase` refused a node: `None` when it made the edit. The graph's questions
+    /// about an edit are asked once, here, and the answer says which question refused: `NotANode` a
+    /// node the edit names is not a live node of this graph, `ItsDependent` the replacement is the
+    /// node itself or is computed from it, `Anchored` the graph names the node (its exit, output or
+    /// return, or the end of a branch arm), `Read` a normal or `with` port still reads the value. A
+    /// caller (the Camel `graph.replace` / `graph.erase`) prints the reason; it asks nothing again.
+    enum class Refusal : uint8_t {
+        None,
+        NotANode,
+        ItsDependent,
+        Anchored,
+        Read,
+    };
+
     /// Replaces the node `from` by `to`, which computes what `from` did: every reader of `from`
     /// reads `to`, what `from` waited for is handed on, and `from` is taken out of the graph. A
     /// node that anchors the graph (its exit, output or return) is not taken out: the name it holds
-    /// moves to `to` and the anchored node stays for `erase` to ask about. Refused (false) when
-    /// `to` is `from` itself or is computed from it, or when `from` belongs to no graph this
-    /// transaction holds.
+    /// moves to `to` and the anchored node stays for `erase` to ask about.
     ///
     /// `to` made to stand for a node of this graph (an `At` with a `standsFor`) takes that node's
     /// place when it replaces it: the place in its block's chain, the order edges written at it,
@@ -225,13 +258,11 @@ class GraphTransaction {
     /// that hands the place over itself does (`GraphDraft::takeStatementPlace`,
     /// `replaceCompletionRefs`), so a rewrite that takes a loop's or a call's place for its
     /// replacement calls `replace` alone.
-    bool replace(gc_node_ref_t from, gc_node_ref_t to);
+    Refusal replace(gc_node_ref_t from, gc_node_ref_t to);
 
-    /// Takes the node `node` out of the graph: refused (false) when the graph anchors it (an exit,
-    /// an output, a return) or its value is still read, and when it belongs to no graph this
-    /// transaction holds. What it waited for, and the place it held in its block's chain, are
-    /// handed on to those its removal leaves carrying them.
-    bool erase(gc_node_ref_t node);
+    /// Takes the node `node` out of the graph. What it waited for, and the place it held in its
+    /// block's chain, are handed on to those its removal leaves carrying them.
+    Refusal erase(gc_node_ref_t node);
 
     /// Splices the direct call `call` where it stands: the callee's graph is brought into the
     /// region the call is in, its parameters bound to the arguments, and the node the callee's
@@ -243,6 +274,10 @@ class GraphTransaction {
   private:
     explicit GraphTransaction(std::unique_ptr<GraphDraft> graph) : graph_(std::move(graph)) {}
     explicit GraphTransaction(GraphDraft &draft) : borrowed_(&draft) {}
+
+    /// Erases what a construction made from `first` on, newest first: a refused `pick`, `loop` or
+    /// `each` leaves nothing of its own in the graph, the promise `copy` makes.
+    void eraseMade(gc_node_ref_t first);
 
     /// Puts what a construction made into its place: a node made to stand for another node of this
     /// graph takes that node's origin, labels (its attributes), permissions and runtime flags, and

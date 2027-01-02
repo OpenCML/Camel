@@ -20,8 +20,11 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -204,42 +207,189 @@ bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, 
  */
 bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id);
 
-/// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
-/// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
-/// that ordered `wanted` after such a node would put the graph on a cycle of inputs, which the seal
-/// check refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node
-/// that does not read what waits.
-inline bool isComputedAfter(
-    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t node, gc_node_ref_t wanted,
-    size_t maxWork = 8192) {
-    const auto &draft = transaction.graph();
-    if (node == wanted || wanted == camel::runtime::kInvalidNodeRef) {
-        return true;
+/// What the stations of one effect chain are computed after, for the rewrites that write a wait
+/// between two nodes.
+///
+/// A node is computed after a station when what it reads -- its value, `with`, control and sync
+/// inputs, walked back through the nodes on the way -- reaches that station. An edge that ordered
+/// `wanted` after such a node would put the graph on a cycle of inputs, which the seal check
+/// refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node that
+/// does not read what waits.
+///
+/// One walk answers for every station named: each node the stations read is expanded once and the
+/// stations it reaches are kept as a bit set, so a pair of stations asks the table instead of
+/// walking again. The walk has no step budget: one cut short would answer "not after it" and order
+/// two stations the wrong way round, leaving the cycle of inputs for the seal check to refuse far
+/// from the splice. The stations are node ids the draft holds; `reset` starts the table over after
+/// an edge the walk did not see was written (`appendWait`).
+class EffectAfter {
+  public:
+    EffectAfter(const GraphDraft &draft, std::span<const gc_node_ref_t> stations)
+        : draft_(draft), words_((stations.size() + 63) / 64), state_(draft.nodeSlotCount(), 0),
+          stationIndex_(draft.nodeSlotCount(), -1), maskOf_(draft.nodeSlotCount(), kNoMask) {
+        for (size_t i = 0; i < stations.size(); ++i) {
+            stationIndex_[stations[i]] = static_cast<int32_t>(i);
+        }
     }
-    std::vector<gc_node_ref_t> work;
-    std::vector<bool> seen(draft.nodeSlotCount(), false);
-    for (const auto &group : std::views::single(draft.dependenciesOf(node))) {
-        work.insert(work.end(), group.begin(), group.end());
-    }
-    while (!work.empty() && maxWork > 0) {
-        const gc_node_ref_t n = work.back();
-        work.pop_back();
-        if (n == wanted) {
+
+    /// Whether `node` is computed after `wanted`.
+    bool computedAfter(gc_node_ref_t node, gc_node_ref_t wanted) {
+        if (node == wanted || wanted == kInvalidNodeRef) {
             return true;
         }
-        if (n >= seen.size() || seen[n] || draft.header(n) == nullptr) {
-            continue;
+        grow();
+        // A station is answered from the table; a node asked about besides them (a chain
+        // predecessor, a place a GATE took) is walked when it comes up.
+        const int32_t index  = wanted < stationIndex_.size() ? stationIndex_[wanted] : -1;
+        const bool fromTable = index >= 0 && node < state_.size() && stationIndex_[node] >= 0;
+        if (!fromTable) {
+            return reaches(node, wanted);
         }
-        seen[n] = true;
-        for (const auto &group : std::views::single(draft.dependenciesOf(n))) {
-            for (gc_node_ref_t input : group) {
-                --maxWork;
-                work.push_back(input);
+        if (state_[node] == 0) {
+            walk(node);
+        }
+        const uint32_t mask = maskOf_[node];
+        return mask != kNoMask &&
+               ((masks_[mask][static_cast<size_t>(index) / 64] >> (index % 64)) & 1u) != 0;
+    }
+
+    /// The chain now runs into `user` after `pred`: what reaches `user` reaches `pred` too. The
+    /// table the one walk filled stays true by adding to it what the pair already answered, so no
+    /// pair is walked a second time.
+    void chained(gc_node_ref_t user, gc_node_ref_t pred) {
+        if (user >= state_.size() || stationIndex_[user] < 0 || stationIndex_[pred] < 0) {
+            return;
+        }
+        if (state_[user] == 0) {
+            walk(user);
+        }
+        const uint32_t userMask = maskOf_[user];
+        const uint32_t predMask = maskOf_[pred];
+        if (userMask == kNoMask || predMask == kNoMask) {
+            return;
+        }
+        // What `pred` is computed after, and `pred` itself, join the answers of what reaches
+        // `user`.
+        const size_t userWord  = static_cast<size_t>(stationIndex_[user]) / 64;
+        const uint64_t userBit = uint64_t{1} << (stationIndex_[user] % 64);
+        const size_t predWord  = static_cast<size_t>(stationIndex_[pred]) / 64;
+        const uint64_t predBit = uint64_t{1} << (stationIndex_[pred] % 64);
+        for (gc_node_ref_t node = 0; node < state_.size(); ++node) {
+            const uint32_t mask = maskOf_[node];
+            if (mask == kNoMask || stationIndex_[node] < 0) {
+                continue;
+            }
+            const bool reachesUser = (masks_[mask][userWord] & userBit) != 0 || (node == user);
+            if (!reachesUser) {
+                continue;
+            }
+            masks_[mask][predWord] |= predBit;
+            for (size_t word = 0; word < words_; ++word) {
+                masks_[mask][word] |= masks_[predMask][word];
             }
         }
     }
-    return false;
-}
+
+    /// The stations are unchanged, but an edge the walk did not see was written: start the table
+    /// over when the next pair is asked.
+    void reset() {
+        masks_.clear();
+        std::fill(state_.begin(), state_.end(), static_cast<uint8_t>(0));
+        std::fill(maskOf_.begin(), maskOf_.end(), kNoMask);
+    }
+
+  private:
+    static constexpr uint32_t kNoMask = std::numeric_limits<uint32_t>::max();
+    struct Frame {
+        gc_node_ref_t node;
+        std::vector<gc_node_ref_t> deps;
+        size_t next = 0;
+    };
+
+    void grow() {
+        const size_t slots = draft_.nodeSlotCount();
+        if (slots > state_.size()) {
+            state_.resize(slots, 0);
+            stationIndex_.resize(slots, -1);
+            maskOf_.resize(slots, kNoMask);
+        }
+    }
+
+    /// One walk of what the nodes reachable from `start` read, filled in from the far end: a node's
+    /// mask is what its inputs' masks reach plus the stations among its inputs.
+    void walk(gc_node_ref_t start) {
+        std::vector<Frame> stack;
+        const auto enter = [&](gc_node_ref_t id) {
+            state_[id] = 1;
+            stack.push_back(Frame{id, draft_.dependenciesOf(id), 0});
+        };
+        enter(start);
+        while (!stack.empty()) {
+            Frame &frame = stack.back();
+            bool entered = false;
+            while (frame.next < frame.deps.size()) {
+                const gc_node_ref_t dep = frame.deps[frame.next++];
+                // A node the draft no longer holds reaches no station; a node already on the
+                // stack is a cycle of inputs, and the walk of what leaves it ends on its own.
+                if (dep >= state_.size() || state_[dep] != 0 || draft_.header(dep) == nullptr) {
+                    continue;
+                }
+                enter(dep);
+                entered = true;
+                break;
+            }
+            if (entered) {
+                continue;
+            }
+            std::vector<uint64_t> mask(words_, 0);
+            for (const gc_node_ref_t dep : frame.deps) {
+                if (dep >= state_.size() || draft_.header(dep) == nullptr) {
+                    continue;
+                }
+                if (const uint32_t inner = maskOf_[dep]; inner != kNoMask) {
+                    for (size_t word = 0; word < words_; ++word) {
+                        mask[word] |= masks_[inner][word];
+                    }
+                }
+                if (const int32_t index = stationIndex_[dep]; index >= 0) {
+                    mask[static_cast<size_t>(index) / 64] |= uint64_t{1} << (index % 64);
+                }
+            }
+            maskOf_[frame.node] = static_cast<uint32_t>(masks_.size());
+            masks_.push_back(std::move(mask));
+            state_[frame.node] = 2;
+            stack.pop_back();
+        }
+    }
+
+    /// One walk from `node` to `wanted`, for a node or a target the table does not hold.
+    bool reaches(gc_node_ref_t node, gc_node_ref_t wanted) const {
+        std::vector<gc_node_ref_t> work = draft_.dependenciesOf(node);
+        std::vector<uint8_t> seen(draft_.nodeSlotCount(), 0);
+        while (!work.empty()) {
+            const gc_node_ref_t n = work.back();
+            work.pop_back();
+            if (n == wanted) {
+                return true;
+            }
+            if (n >= seen.size() || seen[n] || draft_.header(n) == nullptr) {
+                continue;
+            }
+            seen[n] = 1;
+            for (const gc_node_ref_t input : draft_.dependenciesOf(n)) {
+                work.push_back(input);
+            }
+        }
+        return false;
+    }
+
+    const GraphDraft &draft_;
+    size_t words_;
+    std::vector<uint8_t> state_;
+    std::vector<int32_t> stationIndex_;
+    std::vector<uint32_t> maskOf_;
+    std::vector<std::vector<uint64_t>> masks_;
+};
 
 /// Hand a wait a removed node carried through a `sync` block's chain to a consumer, in the kind it
 /// had. Written only where the chain can take it: the predecessor is a statement exit or a chain

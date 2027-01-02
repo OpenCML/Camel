@@ -701,52 +701,10 @@ void replaceNode(
         // are written, and they run in that order.
         std::sort(lastRead.begin(), lastRead.end());
         lastRead.erase(std::unique(lastRead.begin(), lastRead.end()), lastRead.end());
-        const std::vector<gc_node_ref_t> chainPreds = draft.chainPredecessorsOf(id);
-        const auto chainTo                          = [&](gc_node_ref_t user, gc_node_ref_t pred) {
-            // Only the place in the chain is rewritten; the waits on writes the user reads stay
-            // beside it (resources.cn.md 7).
-            draft.setChainInputs(user, {});
-            return draft.appendChainStatement(user, pred);
-        };
-        for (size_t i = 1; i < lastRead.size(); ++i) {
-            // An effect written inside another one's argument is computed after it; chaining it the
-            // other way would close a cycle of inputs.
-            if (isComputedAfter(transaction, lastRead[i - 1], lastRead[i]) ||
-                isComputedAfter(transaction, lastRead[i], lastRead[i - 1])) {
-                continue;
-            }
-            const gc_node_ref_t exit = chainTo(lastRead[i], lastRead[i - 1]);
-            if (exit != kInvalidNodeRef) {
-                lastRead[i - 1] = exit;
-            }
-        }
-        if (!lastRead.empty()) {
-            draft.handChainPlaceTo(id, lastRead.back());
-            // What the node ran after is what the effects taking its place run after. An order
-            // predecessor is what the node was written after when it has no chain link to name it
-            // (a node that follows a statement has that statement for its predecessor; a node
-            // written after an effect is ordered after it), and the place the handover gives is
-            // only the node's own. The chain that closes over the node would leave the order edge
-            // behind (`eraseNode`), and with it the write it ordered.
-            for (gc_node_ref_t pred : draft.orderedAfterOf(id)) {
-                if (pred == id || pred == lastRead.back() || !draft.alive(pred)) {
-                    continue;
-                }
-                camel::runtime::appendWait(transaction, pred, lastRead.back());
-            }
-            // An expression with several effects in it is a chain of them, and what the statement
-            // was written after is what the first of them is written after: the place was handed to
-            // the last one above.
-            if (lastRead.size() > 1 && draft.alive(lastRead.front()) &&
-                !draft.hasWaits(lastRead.front())) {
-                for (gc_node_ref_t pred : chainPreds) {
-                    if (pred != lastRead.front() && draft.alive(pred)) {
-                        chainTo(lastRead.front(), pred);
-                        break;
-                    }
-                }
-            }
-        }
+        // The place is handed over the one way a splice hands a chain over (`handEffectChainOver`):
+        // the effects take the node's place in the chain, what the node ran after runs before them,
+        // and what follows the place follows the last effect.
+        (void)draft.handEffectChainOver(id, lastRead);
     }
     draft.eraseNode(id);
 }

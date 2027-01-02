@@ -1379,13 +1379,13 @@ bool rewriteLoop(
     const gc_node_ref_t oldLoop   = plan.loop;
     const gc_node_ref_t oldAccess = plan.valueAccess;
     if (oldAccess != rt::kInvalidNodeRef) {
-        if (!transaction.replace(oldAccess, each)) {
+        if (transaction.replace(oldAccess, each) != rt::GraphTransaction::Refusal::None) {
             why = "the read of the loop's array cannot be replaced by the repetition";
             return false;
         }
         (void)transaction.erase(oldAccess);
     }
-    if (!transaction.replace(oldLoop, each)) {
+    if (transaction.replace(oldLoop, each) != rt::GraphTransaction::Refusal::None) {
         why = "the loop cannot be replaced by its repetition";
         return false;
     }
@@ -1685,7 +1685,7 @@ bool rewriteLoopPlaces(
             if (!transaction.graph().alive(r)) {
                 continue;
             }
-            if (!transaction.replace(r, placeValue[p])) {
+            if (transaction.replace(r, placeValue[p]) != rt::GraphTransaction::Refusal::None) {
                 why = "a read of the loop's place cannot be replaced by its repetition";
                 return false;
             }
@@ -1699,7 +1699,8 @@ bool rewriteLoopPlaces(
     // does: a read the graph names (the function's exit) has handed the name on and is dropped
     // here.
     eraseWhenUnread(transaction, replacedReaders);
-    if (firstEach != rt::kInvalidNodeRef && !transaction.replace(oldLoop, firstEach)) {
+    if (firstEach != rt::kInvalidNodeRef &&
+        transaction.replace(oldLoop, firstEach) != rt::GraphTransaction::Refusal::None) {
         why = "the loop cannot be replaced by its repetitions";
         return false;
     }
