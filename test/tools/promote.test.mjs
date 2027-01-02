@@ -2193,6 +2193,22 @@ if (want('compare-reads')) {
             JSON.stringify(reds),
         )
     }
+    // The case's last passing run is the measure of its work: a slow window stretches the wall and adds
+    // no CPU, so a timeout that spent several times that run's wall on CPU is a red of the code.
+    for (const [cpu, wall, fateName, verdict] of [
+        [38000, 40000, 'runaway', 'new red'],
+        [2, 4, 'load_induced', 'no new red'],
+    ]) {
+        const s = scenario({ rows: [...BASE_ROWS.slice(0, 4), row('q', 'slow', 'fail', { timed_out: true, child_ms: wall, cpu_ms: cpu, rerun: { first_timed_out: true, status: 'fail' } })] })
+        const { job } = await judged(s)
+        const files = reportsOf(job)
+        const fate = (files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}).host_fate || {}
+        check(
+            `a timeout of a case that passed in 1 ms before, with ${cpu} ms of CPU, is ${fateName}: ${verdict}`,
+            job.verdict === verdict && job.newReds.includes('q slow') === (verdict === 'new red') && fate[fateName]?.[0]?.case === 'q/slow',
+            `${job.verdict} ${JSON.stringify(job.newReds)} / ${JSON.stringify(fate)}`,
+        )
+    }
     // The re-run: a case that passes once it is alone is the window's whatever its CPU says, and the
     // record keeps that run's own total and its `[load]` sentence beside the verdict.
     write(
