@@ -1,0 +1,21 @@
+/**
+ * A function that calls a callback it was handed declares nothing for the callback's console
+ * write: the write is the caller's count, not the declaration's. The caller that hands the
+ * callback over reaches the console through it, and the call of the function carries the
+ * clause the binding gave it.
+ *
+ * The pair is `callee_own_console_undeclared.cml`: a console write the callee's own body makes
+ * is still its own reading and still has to be declared.
+ */
+
+func apply(step: (x: int) => int, n: int) => int {
+    return step(n)
+}
+
+func main() sync {
+    let tick = func (x: int) => int {
+        'tick'->println
+        return x + 1
+    }
+    'result={}'->format<apply(tick, 3)>->println
+}

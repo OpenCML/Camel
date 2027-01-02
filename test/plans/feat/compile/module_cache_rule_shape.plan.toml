@@ -1,0 +1,19 @@
+id = "compile.module_cache_rule_shape_record"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two libraries declare only a rule each, one with a `const` parameter and one with a `with` parameter, and a program names both rules in `Match` records. The cold process writes each library's record with the rule shape and the unchanged pending declaration row (`kind=value` for the const rule, `kind=function` for the with rule, both `load=0`); the next process answers both `Match` records from the shapes the records carry, hits both libraries, prints the same answer with no refusal on each of the four back ends, and leaves each container as the cold run wrote it."
+
+build = ["release"]
+
+[[tests]]
+name = "module_cache.rule_shape_record"
+desc = "the const and with rule records keep their pending declaration row and carry the rule's shape fields; the warm process resolves both `Match<library::rule>` records from the shapes, hits both libraries, leaves both containers unchanged and prints the answer with no refusal; a run with the cache off prints the same answer."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_rule_shape_record/rule_shape_record.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-rule-shape-record:"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

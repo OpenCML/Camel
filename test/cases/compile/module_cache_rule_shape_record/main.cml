@@ -1,0 +1,20 @@
+/**
+ * The entry the two-process run compiles: it names both libraries' rules in `Match` records and
+ * reads the fields the records carry, so a warm run has to answer those records from the shapes
+ * the libraries' records hold.
+ */
+import { Graph, Node } from graph
+import const_lib
+import with_lib
+
+func const_metric(m: Match<const_lib::add_const>) => int {
+    return m.k + 1
+}
+
+func with_metric(m: Match<with_lib::add_scaled>) => Node {
+    return m.x
+}
+
+func main() sync {
+    println(1)
+}

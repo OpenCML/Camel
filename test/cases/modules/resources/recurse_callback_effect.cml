@@ -1,0 +1,21 @@
+/**
+ * A callback reaches a recursive generic function through a recursive apply that passes the
+ * callback down: the callback's effect (a console write) must reach apply's instance.
+ */
+
+with <m: int>
+func run(t: int) => int {
+    return if t <= 0 then m else run<m>(t - 1)
+}
+
+func apply(step: (x: int) => int, n: int) => int {
+    return if n <= 0 then step(0) else apply(step, n - 1)
+}
+
+func main() sync {
+    let tick = func (x: int) => int {
+        'tick'->println
+        return run<3>(x)
+    }
+    'result={}'->format<apply(tick, 2)>->println
+}
