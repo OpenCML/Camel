@@ -2137,10 +2137,15 @@ Fit fitCall(
             // the rule and the builder both state: after the declaration's type variables are
             // bound from the written arguments (`state::set::<T>(r: T&, v: T)` binds `T` to the
             // reference's content `int?`), a value enters the `T?`/`T!` position the parameter
-            // then names. Numeric and composite entrances are still not admitted here: an int
-            // literal must not choose `itof`, and the rule's own argument reading decides them.
-            // The group's rules are matched as written, whatever name the call reached them by
-            // (`f32(0)`, `slice<...>(xs)`, a written operator), except for that tagged entrance.
+            // then names. A call that states a declaration's type variable itself (its `::<...>`
+            // or the position's expected type) states the parameter the literal enters there
+            // (`full::<f32>([2], 0.0)`, `let x: f32[2] = full([2], 0.0)`): the variable is not
+            // the rule's own concrete parameter, so the entrance does not let a literal choose a
+            // rule (`f32(0)`, an int literal among `itof`'s overloads). Numeric and composite
+            // entrances are still not admitted where the rule writes the parameter itself: an
+            // int literal must not choose `itof`, and the rule's own argument reading decides
+            // them. The group's rules are matched as written, whatever name the call reached them
+            // by (`f32(0)`, `slice<...>(xs)`, a written operator), except for those entrances.
             const bool operatorRuleSite =
                 (site.kind == UseSiteKind::Operator || site.operatorSite) &&
                 (candidate.form == Candidate::Form::OperatorRule ||
@@ -2166,6 +2171,26 @@ Fit fitCall(
                               (parameter->assignableFrom(written) ||
                                (asTagged(parameter) != nullptr && asTagged(written) == nullptr &&
                                 camel::core::type::entersImplicitly(parameter, written)));
+                    Type *declared = signature->normTypeAt(i);
+                    if (!entered && declared != nullptr && declared != parameter &&
+                        declared->code() == camel::core::type::TypeCode::TypeVar) {
+                        // The call states the declaration's type variable at this position: a
+                        // literal written there enters the parameter type the call bound it to
+                        // (`full::<f32>([2], 0.0)`). A name bound to a constant is a value of its
+                        // own type -- the builder's literal folder does not fold it -- so `T`
+                        // refuses it as the declaration says (`full::<f32>([2], v)` of a `float`).
+                        const ArgView &arg = site.normArgs[i];
+                        if (arg.node != nullptr && arg.node->type() == gct::NodeKind::DATA &&
+                            arg.literalData) {
+                            const gct::EnteringEvidence evidence =
+                                enteringEvidenceFor(arg, env, true);
+                            if (evidence.literalValue) {
+                                const std::optional<literal::Value> value = evidence.literalValue();
+                                entered =
+                                    value.has_value() && literal::kindEnters(*value, parameter);
+                            }
+                        }
+                    }
                 } else {
                     entered = enters(parameter, signature->normTypeAt(i), site.normArgs[i]);
                 }
@@ -2621,9 +2646,26 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                         written,
                         asked));
             }
+            // The written fit states the declaration's variables: where it bound them, the
+            // call's instance is that fit's, and the position states the result only when the
+            // fit left its variables open (`full([2], 3.0)` at a `float[2]` position binds no
+            // variable from the literal; `let a: f32[2] = full([2], v)` of a `float` binds
+            // `T = float` and its result is not the position's `f32[2]`).
+            Type *expectedForResolver = askedSite.expected;
+            if (written != nullptr && signatureOf(candidate) != nullptr) {
+                if (FunctionType *instance =
+                        substituteFunctionType(signatureOf(candidate), written->bindings);
+                    instance != nullptr && instance->hasExitType()) {
+                    const auto *exit = camel::core::type::asArrayType(instance->exitType());
+                    if (exit != nullptr && exit->elemType() != nullptr &&
+                        exit->elemType()->code() != camel::core::type::TypeCode::TypeVar) {
+                        expectedForResolver = instance->exitType();
+                    }
+                }
+            }
             return resolver->resolveForCall(
                 explicitTypes,
-                askedSite.expected,
+                expectedForResolver,
                 withActual,
                 normActual,
                 statics);

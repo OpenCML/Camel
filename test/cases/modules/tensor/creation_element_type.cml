@@ -1,0 +1,49 @@
+/**
+ * `full`'s element type is the value's, and the call's when it writes or positions it. The call
+ * `full([2], 3)` is an `int[2]` and `full([2], 3.0)` a `float[2]`; a written `full::<f32>` or a
+ * position `let x: f32[2] = full(...)` states the element type, and a literal written in the
+ * value then takes it, as a literal takes the type of the number it stands for (`full::<f32>`
+ * with a name bound to a `float` is refused, as `full_value_type.cml` shows). The extents the type carries are
+ * still the shape argument's: `full` declares the element type and the operator computes the
+ * static extents, so a call with no type written and no position still answers a shaped array.
+ * An integer value fills an integer tensor with its own 64 bits, not the rounded double.
+ */
+
+import { full, shape } from tensor
+
+func main() sync {
+    let an_int: int[2] = full([2], 3)
+    let a_float: float[2] = full([2], 3.0)
+    let written: f32[2] = full::<f32>([2], 1.0)
+    let placed: f32[2] = full([2], 1.0)
+    let literal_follows: f32[2] = full([2], 1)
+    let matrix: f32[2, 3] = full::<f32>([2, 3], 0.0)
+    let exact: int[2] = full([2], 9007199254740993)
+    let half: f16[2] = full([2], f16(1.5))
+    let bfloat: bf16[2] = full::<bf16>([2], bf16(0.5))
+    // Neither written nor positioned: the value's type is the element type, and the static extents
+    // are kept (a declared `int[2]` accepts the value the inference answered).
+    let inferred = full([2], 3)
+    let inferred_int: int[2] = inferred
+    let inferred_float = full([2], 3.0)
+    let inferred_float_typed: float[2] = inferred_float
+    let inferred_written = full::<f32>([2], 1.0)
+    let inferred_written_typed: f32[2] = inferred_written
+    // The extents are read at run time like any shape argument.
+    let n = 2
+    let dynamic: int[] = full([n], 3)
+    println(an_int)
+    println(a_float)
+    println(written)
+    println(placed)
+    println(literal_follows)
+    println(matrix)
+    println(exact)
+    println(half)
+    println(bfloat)
+    println(inferred_int)
+    println(inferred_float_typed)
+    println(inferred_written_typed)
+    println(dynamic)
+    println(shape(matrix))
+}

@@ -1475,6 +1475,42 @@ void Builder::exportNativeOperators() {
         std::stable_sort(group.rules.begin(), group.rules.end(), [](const auto &a, const auto &b) {
             return a.second->fixedSignature() != nullptr && b.second->fixedSignature() == nullptr;
         });
+        // A declaration replaces an operator the module exports under the same URI, or stands for
+        // a declared operator whose C++ rule the module hands its context instead of exporting
+        // (`full`, `OpRegistry::registerResolvers`): the declaration states the call's parameters
+        // and type variables, and the operator it stands for still answers what the call's result
+        // is for the same arguments (`full::<T>(shape, value: T) => T[...]` keeps the static shape
+        // its shape argument gives it, and a call the operator refuses is refused). Each rule
+        // reads the resolver of the rule it stands for; a rule that already reads one keeps it.
+        for (auto &[ruleUri, rule] : group.rules) {
+            auto *declared =
+                dynamic_cast<camel::core::type::DeclaredFuncTypeResolver *>(rule.get());
+            if (declared == nullptr || declared->resultInference() != nullptr) {
+                continue;
+            }
+            camel::core::type::resolver_ptr_t replaced;
+            if (existing.has_value() && existing->isOperGroup()) {
+                for (const auto &[replacedUri, candidate] : existing->operGroup()->resolvers()) {
+                    if (replacedUri == ruleUri && candidate != nullptr &&
+                        dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(
+                            candidate.get()) == nullptr) {
+                        replaced = candidate;
+                        break;
+                    }
+                }
+            }
+            if (replaced == nullptr && context_ != nullptr) {
+                if (const auto shared = context_->resolverOf(ruleUri);
+                    shared != nullptr &&
+                    dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(
+                        shared.get()) == nullptr) {
+                    replaced = shared;
+                }
+            }
+            if (replaced != nullptr) {
+                declared->setResultInference(std::move(replaced));
+            }
+        }
         const oper_group_ptr_t ops = OperatorGroup::create(group.name, std::move(group.rules));
         currentUnit()->nativeOperatorGroups[group.name] = ops;
         if (!isExported) {

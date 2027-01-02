@@ -955,3 +955,30 @@ case = "../../../cases/compile/native/bodyless_without_from.cml"
 expect_diagnostic_name = "SyntaxDiag::NativeNeedsFrom"
 expect_diagnostic_code = "0x02000016"
 expect_output_contains = ["bodyless_without_from.cml:7:", "A declaration with no body names the implementation that computes it", "write from 'module:name' after the signature"]
+
+[[tests]]
+name = "native.full_value_type"
+desc = "`full::<T>(shape: int[], value: T)` writes the element type `f32`: the call that names it takes an `f32` value or a literal that enters `f32`, and a name bound to a `float` is a value of its own type (design principles 7.1: no implicit conversion between numeric widths), so the call is refused at the declaration and the operator's own `value: number` parameter is not reached. The overload list names the declaration's signature with its type variable."
+case = "../../../cases/compile/native/full_value_type.cml"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 12
+expect_diagnostic_column = 24
+expect_output_contains = ["full_value_type.cml:12:24", "No matching function found for argument types: <> (int[1], float)", "<tensor:full>: (shape: int[], value: T) => T[...] pure"]
+
+[[tests]]
+name = "native.full_not_numeric"
+desc = "`full` fills a numeric tensor: its declaration asks `is_numeric::<T>()`, so a `bool` value states an element type the operator does not take. The call is refused at the declaration, with the when-clause as the reason and its signature listed."
+case = "../../../cases/compile/native/full_not_numeric.cml"
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 17
+expect_output_contains = ["full_not_numeric.cml:10:17", "(shape: int[], value: T) => T[...] pure", "when is_numeric::<T>()"]
+
+[[tests]]
+name = "native.like_stated_type"
+desc = "`zeros_like`'s element type is its operand's: a call that writes `float` for an `f32` array states an element type the operand does not carry and is refused at the call. A call that writes no type takes the source's, and one that writes the source's own type (`zeros_like::<f32>(x)`) is accepted (`like_element_type.cml`)."
+case = "../../../cases/compile/native/like_stated_type.cml"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 32
+expect_output_contains = ["like_stated_type.cml:13:32", "No matching function found for argument types: <> (f32[2])", "<tensor:zeros_like>: (t: Tensor) => T[...]"]

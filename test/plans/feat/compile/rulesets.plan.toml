@@ -730,3 +730,14 @@ expect_exit = 0
 expect_stdout_exact = "double tangent ok\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "jvp_like_element_types"
+desc = "The forward rules of `zeros_like` and `ones_like` are generic in the element type, as their results are: the value is the operand's and the tangent is the zero of the tangent's own width, added to the incoming tangent. Each of `f32`, `f16`, `bf16` and `float` is read, with the value and the tangent of the same width."
+case = "../../../cases/compile/rulesets/jvp_like_element_types.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "z32 value=3.0 tangent=1.0\no32 value=3.0 tangent=1.0\nz16 value=3.0 tangent=1.0\no16 value=3.0 tangent=1.0\nzb value=3.0 tangent=1.0\nzf value=3.0 tangent=1.0\nof value=3.0 tangent=1.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

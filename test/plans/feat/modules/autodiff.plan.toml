@@ -2782,3 +2782,14 @@ expect_stderr_contains = ["autodiff: an 'each' whose iterated space is not one a
 expect_stdout_not_contains = ["loss "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "grad_discrete_zero_type"
+desc = "A gradient taken with respect to a value that has no tangent is the zero of that value's own type (design principles 12.1): the integer members of a model are kept at `int` and `int[2]`, not widened to a float. `grad` of `{ n: int, t: int[2], x: f32[2] }` answers `{ n: 0, t: [0, 0], x: [2.0, 4.0] }`, and a function whose only parameter is an `int[2]` answers `[0, 0]`. The four schedulers agree."
+case = "../../../cases/modules/autodiff/grad_discrete_zero_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "{ n: 0, t: [0, 0], x: [2.0, 4.0] }\n[0, 0]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

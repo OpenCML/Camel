@@ -1236,3 +1236,25 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["two_arms_shared_array_reshape all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "creation_element_type"
+desc = "`full` takes the element type of its value and of its call: `full([2], 3)` is an `int[2]`, `full([2], 3.0)` a `float[2]`; a written `full::<f32>` states the element type and a literal written in the value follows it (`full([2], 1)` at an `f32[2]` position is `f32`), a value of another type is refused (`full_value_type.cml`). `int` keeps its own 64 bits (`9007199254740993` is not rounded through a double), the like widths are the value's (`f16`, `bf16`), and the static extents are still the shape argument's even when neither the call nor the position states a type. The four schedulers agree."
+case = "../../../cases/modules/tensor/creation_element_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[3, 3]\n[3.0, 3.0]\n[1.0, 1.0]\n[1.0, 1.0]\n[1.0, 1.0]\n[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]\n[9007199254740993, 9007199254740993]\n[1.5, 1.5]\n[0.5, 0.5]\n[3, 3]\n[3.0, 3.0]\n[1.0, 1.0]\n[3, 3]\n[2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "like_element_type"
+desc = "`zeros_like` and `ones_like` answer the element type of their argument: an `f32`, `f64`, `int`, `i32`, `u8`, `f16` or `bf16` array answers that type, and a shaped answer is declared with the argument's shape (`f32[2, 3]`). The element type may also be written on the call (`zeros_like::<f32>`), as on `zeros`. `zeros::<f32>` and `shape` of the shaped answers read alongside. The four schedulers agree."
+case = "../../../cases/modules/tensor/like_element_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[0.0, 0.0]\n[1.0, 1.0]\n[0.0, 0.0]\n[1.0, 1.0]\n[0, 0]\n[1, 1]\n[0, 0]\n[0, 0]\n[0.0, 0.0]\n[1.0, 1.0]\n[0.0, 0.0]\n[1.0, 1.0]\n[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]\n[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]\n[0.0, 0.0]\n[1.0, 1.0]\n[2, 3]\n[2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

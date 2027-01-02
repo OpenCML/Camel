@@ -154,4 +154,10 @@ Tensor cast(const Array *input, type::TypeCode dtype, mm::IAllocator &allocator)
 Tensor
 full(type::TypeCode dtype, std::span<const int64_t> shape, double value, mm::IAllocator &allocator);
 
+/// Fills a new integer tensor with an integer `value`: the bits are the value's own 64, converted
+/// to `dtype`'s width, so `fullInteger(Int64, [2], 9007199254740993)` keeps the integer that
+/// `full`'s `double` would round. Unsupported for floating and complex dtypes.
+Tensor fullInteger(
+    type::TypeCode dtype, std::span<const int64_t> shape, int64_t value, mm::IAllocator &allocator);
+
 } // namespace camel::tensor::kernels
