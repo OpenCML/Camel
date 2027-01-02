@@ -20,11 +20,6 @@ do = "macOS-only CI 信号红 4 条：在 CI 的 macOS 腿给被信号杀死的�
 done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有栈/归因；修或按平台限定立卡；-Changed NEW 0；树净/底/尖。"
 
 [[card]]
-id = "C-1216-1284"
-do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order——根因：with_grad 派生函数/反向闭包缺资源子句→any unknown→section_train 提交检查拒；不裁用例，修实现（D-141）。"
-done = "在造签名处给 with_grad（及同处造签名的 grad/vjp/jvp）派生函数与反向闭包写上源函数资源（反向闭包只列真正访问、重跑正向写不算）；不在提交检查放宽、不逐派生函数补；原例整份绿 + 新最小例（源函数 uses var console→with_grad 签名含它）四后端一致；两处以上停下报形状；-Changed NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1287"
 do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6 裁定：资源极限不转成可接住的故障；核是否 C-1210-825 旧慢红/哪笔改的；改用例期望（try 不得接住，带位置终止、诊断原文），不动语义；1275 的 attempt 用例按同条写。"
 done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
