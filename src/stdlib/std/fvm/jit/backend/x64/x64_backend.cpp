@@ -408,15 +408,6 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
             why("the loop delivers its rounds as a stream");
             continue;
         }
-        // The plan lays the rows of a loop's head, test and end at the event positions, and the
-        // events' helpers run them (camel/execute/loop_frame.h, loopBegin/loopTest/loopEnd). A
-        // round lowered here would bind the state itself and run no row of the plan: the events go
-        // to the helpers.
-        const auto heldLoopPlan = unit.runtimeGraph->execPlan();
-        if (heldLoopPlan && heldLoopPlan->slotRowRefusal.empty()) {
-            why("the plan lays the loop's rows, which the round's events run");
-            continue;
-        }
         if (getJumpTargetPc(&base[round.testPc]) != round.endPc ||
             round.beginPc + base[round.beginPc].opsize != getJumpTargetPc(&base[round.endPc])) {
             why("the loop's events do not link start, test and end as the lowering reads them");
@@ -510,6 +501,17 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
                 why(std::format("the round contains {}", to_string(op)));
                 break;
             }
+        }
+        // The plan lays the rows of a loop's head, test and end at the event positions, and the
+        // events' helpers run them (camel/execute/loop_frame.h, loopBegin/loopTest/loopEnd). A
+        // round lowered here would bind the state itself and run no row of the plan: the events go
+        // to the helpers. The round's own shape says why it keeps the helpers first, whatever the
+        // plan lays: a loop that cannot go native says so, and the plan's rows decide only a round
+        // the lowering would otherwise lower natively.
+        const auto heldLoopPlan = unit.runtimeGraph->execPlan();
+        if (heldLoopPlan && heldLoopPlan->slotRowRefusal.empty() && round.native()) {
+            why("the plan lays the loop's rows, which the round's events run");
+            continue;
         }
         if (round.native() && round.polls && unit.safepointFlagAddr == nullptr)
             why("the round reaches the runtime and the collector's flag is not known");
