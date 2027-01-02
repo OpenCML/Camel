@@ -269,3 +269,8 @@ id = "C-1216-1560"
 do = "1550 退步：graphHolders_ 行只增不减（programForFacts 读时不再摘已释放程序，清扫也不摘）。读行时摘 liveProgramLocked 为空的编号（erase_if 或尾弹），头注 \"the read skips it\" 同步；不加字段/不清扫。"
 done = "行长不随轮数增长（临时打印读数入交回，不新增用例）；四后端；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/merge-tree。"
 after = ["C-1216-1550"]
+
+[[card]]
+id = "C-1216-1562"
+do = "`compile.diag_catalog` 慢层两红 `catalog.coverage_zero`/`pinned_coverage`（12-31/01-01 daily-all 表、base 继承、无卡）：查清 6 个 SemanticDiag 无测试名、`RuntimeDiag::IOError` 渲染类、392/404 断言等缺项；补齐或收口。"
+done = "两例慢层转绿或明确归并；diag_catalog 点慢层绿；`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
