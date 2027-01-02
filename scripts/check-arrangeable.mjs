@@ -112,6 +112,12 @@ const MIN_READ = process.env.ARRANGEABLE_MIN_READ ? Number(process.env.ARRANGEAB
 const FIXTURE_DIRECTORY = 'fixtures'
 
 const RUN_ROOT = tempDir('camel-arrangeable-')
+// The module cache of every case goes under the same scratch as the case's own writes. A sweep
+// without a root writes `__cmc__/<stem>.cmc` beside each module under `test/cases` a case imports,
+// leaving those directories in the checkout. One root serves the whole sweep: a container is written
+// through a temporary file renamed over the old one, so two cases compiling the same module cannot
+// corrupt it.
+const CACHE_ROOT = path.join(RUN_ROOT, '__cmc__')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN
@@ -287,7 +293,7 @@ async function main() {
             const file = files[index]
             const cwd = path.join(RUN_ROOT, path.relative(REPO, file).replace(/[\\/]/g, '__'))
             fs.mkdirSync(cwd, { recursive: true })
-            const result = await run(binary, [file, 'test::facts_compare', 'std::nop'], cwd)
+            const result = await run(binary, ['--cache-dir', CACHE_ROOT, file, 'test::facts_compare', 'std::nop'], cwd)
             dropTree(cwd)
             const relative = path.relative(REPO, file)
             if (!result.ran) {
