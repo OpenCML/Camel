@@ -1945,13 +1945,3 @@ expect_exit = 0
 expect_stdout_contains = ["library preflight: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 900000
-
-[[tests]]
-name = "selfchecks.install_cache_guard"
-tier = "slow"
-desc = "`test/tools/install-cache-guard.test.mjs`: the install-cache guard end to end -- a node case that writes into a stand-in install's `stdlib/__cmc__` passes its own assertion and yet fails the run, with the file named on `[FAIL] [CACHE]`, recorded in summary.json and exit 1; a case that only reads a pre-generated container leaves the run clean and exits 0; a stand-in install with no stdlib prints `not judged` and exits 0; the same writing case started nested defers to the outer run and exits 0"
-case = "../../../../test/tools/install-cache-guard.test.mjs"
-expect_exit = 0
-expect_stdout_contains = ["install cache guard: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 300000

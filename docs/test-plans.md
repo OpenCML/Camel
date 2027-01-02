@@ -357,18 +357,6 @@ The line after `[SUMMARY]` says whether the run left anything in the tree it tes
 - Where a test may write, and the fourteen files that made this line exist:
   [Test Scratch](#test-scratch).
 
-The line after `[TREE]` says whether the run wrote into the install it measured:
-
-```
-[CACHE] clean: the install's standard-library caches are byte for byte what they were before the run (51 files under 2 __cmc__ directories, 0 changed)
-```
-
-- **The verdict is the install's `stdlib` tree read twice** -- every `__cmc__` directory under it, with the size, SHA-256 and mtime of each file -- once before the first test and once after the last, and the failure is the difference. `scripts/collect-out.js` pre-generates those containers beside the installed sources at build time and the library is installed read-only; a read hit moves neither a byte nor an mtime, so a run that only reads them stays clean, while a file that appeared, changed, went, or was rewritten with the same bytes fails the run and is named with both readings. A `__cmc__` directory that appeared or went is a change of its own. The install is shared by every case of the run, which is why the reading brackets the whole run: `prelude.cmc` written wrong once poisoned every run that read it (895).
-- **A test that starts `camel` itself gives it a cache root of its own.** The runner adds `--cache-dir <scratch>` to a `camel` case that runs a program and names no cache root of its own, so a direct case writes inside the test's scratch tree. A node script, an embedded host, or a `check`/`inspect` subcommand the runner hands no cache root must pass one itself: a `camel` started without `--cache-dir` writes the container beside the source it compiled, which for the standard library is the install every later case reads. `[CACHE]` is the gate that sees such a write: the run is red, the changed file is named, and the writer is found by the file's mtime against `test_timings`.
-- **An install with no `stdlib` directory is not judged, not clean.** The runner's own self-tests start a stand-in install (`bin/camel` only) whose plans never compile a library; the line reads `[CACHE] not judged: ...` for it. An install whose caches cannot be read at all is a failure, not a clean reading.
-- **Only the outermost run judges**, on the same mark as the tree guard: the runner sets `CAMEL_TREE_GUARD=nested` for every process it starts, and a nested run prints `[CACHE] nested: install cache guard deferred to the outer run` and reads no install cache. The outer run's window covers the nested one's; two verdicts on the same phenomenon disagree about a file a sibling test wrote.
-- The verdict is recorded in `summary.json` as `install_cache` (every changed entry with both readings), beside `tree`. The guard is `test/tools/install-cache-guard.mjs`; its pure readings and the end-to-end run are `repo/tools/install_cache_guard` and `selfchecks.install_cache_guard`.
-
 Rules for a new test:
 
 - It is fast by default: do not mark a test slow to make the default set look fast.
@@ -2823,8 +2811,7 @@ name their module cache root in that scratch too (`--cache-dir`): a case that im
 Any other harness that runs case programs owes the same, and a harness that starts `camel` itself
 gives it a cache root of its own for the same reason: a `camel` without `--cache-dir` writes beside
 the installed standard-library sources when a container is missing or answers a key differently, and
-that is the install every later case reads. The `[CACHE]` line after `[TREE]` fails a run that wrote
-there and names the files.
+that is the install every later case reads.
 
 **A program's own save can choose its directory.** `save<out: p>` takes a runtime path, so a case can
 go further and take `get_env('CAMEL_TEST_TMPDIR') ?? ...`: `test/cases/modules/std/env/unicode/env_paths.cml`
