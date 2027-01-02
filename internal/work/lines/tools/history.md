@@ -607,3 +607,5 @@
 - **后端**：-Plan 点名不写 -Backends 只读 default_backend（fvm）——已核各交回：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1/④链/1468/1469/1449 均全后端，无补跑。DM 在改 camel-remote（点名无 -Backends 一律四后端），合入前各线显式写 all。
 - **1515 异动**：第一步 --list 被 host-cleanup-list.sh 拒——宿主上 /home/zjwei/camel-work/cleanup-lists/tmp-71.txt 与 cleanup-lists 目录都不存在（02:22 那趟确有过 71 路径/12,749,896 KB）；tools-cleanup 扫 \C:\Users\Zhenjie//tmp 找原件与 02:22 run 记录，未删任何东西、不拿别的清单顶替；已报 DM，默认=若记录能逐行还原 71 条则先发 DM 确认再 --apply，否则 DM 重放原清单。**1516** 不受影响，同门口（临时 namedOnly 行+未跟踪 helper、不提交不推、用完还原）。
 - **清理口径**（D-0102-106 六）：只删已并进 develop 且无工作树在用的本地枝；1470/1485-closure-precompile/1490/1495 等有工作树的留树留枝；删/跳过清单留档交 DM。
+
+## 2027-01-02T13:01+08:00 关卡 C-1216-1449（b826493f6c）：批三十七之 b 落（b826493f6c）：枝 7220837966（22 文件 +8/−230）删 43 个无人调用的头内访问器/辅助（第 2 批）；-Changed 8839=8757/7/55 NEW 0（7 红皆 440/442 旧表）；guards/AST/traces 绿；moved 0；build 919.2 s（含 ④链 83 文件头搬家）

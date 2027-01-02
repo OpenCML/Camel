@@ -739,3 +739,17 @@
 - **落点** e3e216f0f（12:12；p1 5f0f1a716c 自动重合（远端在批中前进 3cc69cd813→205d2512d4→5f0f1a716c）；p2  b21e850cb（守卫棘轮 layer-includes 26→23）→3cc382185261（④-1 合并：p1 76dde7b9d61b + p2 227b92bca8）→76dde7b9d61b（1493 合并：p1 3cc69cd813 + p2  b29f89576））。1493=37 文件 +1044/−418；④-1=13 文件 +81/−27；moved 9421→9422（+1 compile.module_cache_match_shape/module_cache.match_shape_record）；guards 只降；builds 1×309.7 s、total 1196.2 s（两轮重合+97 s 生成物）；祖先三枝 rc=0。
 - **1493 卡关**（module-cache）；**④-1（1480 步骤①）落**，1480 余项（graph.h 分两头等）仍开；④-1 旧枝名 lane/C-1216-1480-header-edges 仍留作 C-1216-1480 头文件牵连。
 - **后端口径**（D-0102-106 一）：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1 与 ④链 显式 -Backends all；1468（-Changed + -Backends all）、1469、1449 均已全后端。DM 已改 camel-remote：-Plan 点名不写 -Backends 一律四后端（合入前各线显式写 all）。
+
+## 2027-01-02T13:01+08:00 关卡 C-1216-1468（963fc58f98）：批三十六落（963fc58f98）：枝 821724b801（6 文件 +625/−562，src 净 +63/+64）；defun 改走 pick、pick 去 beginBranch、两段式 3 处、broken_boundary snapshotOf；9 个 pick 迁移；LeNet 37/37；-Changed NEW 0；moved 0；build 96.1 s
+
+## 2027-01-02T13:01+08:00 关卡 C-1216-1469（963fc58f98）：批三十六落（963fc58f98）：枝 ad74e9a33b（2 文件 +5/−5）；点名四后端显式（nvm,fvm,jit,prl）；-Changed NEW 0；moved 0；build 96.1 s
+
+## 2027-01-02T12:23+08:00 批三十六落 963fc58f98（1468 + 1469）
+- **落点** 963fc58f98（p1 39102180dc 文档批自动重合；p2 f6516809a9 → 9be8f9da98（1468 合并，p1 ae3e216f0f + p2 821724b801）→ 1469 合并（p2 ad74e9a33b））；moved 9422→9422（0/0/0）；builds 1×96.1 s、total 515.3 s；推成。
+- **1468**（exec-unify，枝 821724b801）：6 文件 +625/−562（src 净 +63/+64）：defun 改走 pick、pick 去 beginBranch、连续 6 处、broken_boundary snapshotOf、两段式 3 处；9 个 pick 迁移；LeNet 37/37；-Changed NEW 0。**卡关**。
+- **1469**（pack-params，枝 ad74e9a33b）：2 文件 +5/−5；点名四后端显式（nvm,fvm,jit,prl）；-Changed NEW 0。**卡关**。
+
+## 2027-01-02T12:54+08:00 批三十七之 b 落 b826493f6c（1449 + 1480 ④链）
+- **落点** b826493f6c（p1 cb92161304 fsh-dev 合并，自动重合；p2 d6602850a4 守卫降基线提交，check-layer-includes 23→6）→ 768a2fd36c（④链合并，p1 13bc739059 + p2 da1d7dae51）→ 13bc739059（1449 合并，p2 7220837966）→ 底 03cdc99ec9；**1449** = 22 文件 +8/−230、**④链** = 6 笔 83 文件 +507/−346（底 39102180dc 起，④-1 已先落）；1441① 不在祖先链；moved 9422→9422（0/0/0）；builds 1×919.2 s（近满编：④链 83 文件头搬家 + 1449）、total 1631.2 s（含 87.9 s 生成物重录与自动重合）。
+- **1449 卡关**（tools）：43 个无人调用的头内访问器/辅助删除（第 2 批）；-Changed 8839=8757/7/55 NEW 0（7 红皆 440/442 旧表）；-Check all 唯一红 clang-syntax 为环境缺头/源（非本枝）；guards/AST/traces 绿。
+- **1480 ④链（nvm-public）落**：节点 VM 的 run 经自有头到 modules，6 笔（e5c1ab73dc error site 经 core accessors；4dcd38b9ab profile hooks 与 build-mode switch 入 core；5e602dba52 modules 去 transforms 不名的 compiler 包含；fa48dabd22 operator record 入 core；3263d7de07 kinds 的值在 facts 层声明；da1d7dae51 node VM 经自有头到 modules）；layer-includes 23→6。**1480 仍开**：①剩余包含收窄、② graph.h 分两头（②-1 预备 915dd03aed，待换底；等 850A）、③ gir/builder.h 私有成员（kernel-tidy 在 lane/C-1216-1480-builder-private，24 组单用者私有类型移 .cpp，builder.h ≈−282、净约 +40，按整卡结算、规则 30 行数只作进度）、④ 收窄公开包含目录至 layer-includes 0 后删检查。
