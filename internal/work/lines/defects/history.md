@@ -1619,3 +1619,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1531 交回**（grad-slow）：`e4df203246`（底 b053，2 笔，6 文件 +249/−40；src +116/−40 净 +76）；`-Changed` 1509=1488/1、NEW 0、唯一红 transpose_loop（旧）；3 新例四后端 12/12；AST 6908(+3)、slow ast_record 1/1；R29 无、R30、D-86 齐；同族清单（1538 tangent_space、1545 collection、其余无环）。**下一件 1529③（先报落地方式）**。
 - **1491 第二笔文件清单**（fmt→stream）：`typecheck/{type_checker.cpp, overload_resolver.cpp, effect_summary.h, body_reader.h, generic_function_value.h, rule_side.h}` + `gir/{builder_generics.cpp, builder.h}`；不碰 `rule_match_table.cpp`、不碰 `builder_generics.cpp:1326`、不加新 `ResolutionRecord` 键。**裁：1533② 等 1491② 落点后做**（同 builder_generics/builder.h）；1533① 先单独交。
 - **1385 未解锁**（等 1491②；D-161），reds-448 留 850（850 枝对现尖 merge-tree 冲 `operator_call.h`，需修红+rebase）。**444 已令 seat-2 起。**
+
+## 2027-01-02T16:20+08:00 批 43 落：1531/1498/1517 入集成；p6 S1 提交
+- 批 43 落 `9afee603b6`：1517、1498、1531（三新例 moved +3）；1531 落地后 grad-slow 接 1529③（先报落地方式）。
+- p6 1448 **S1 已提交 `aa804ea539`**（底 a50077c0b7，5 文件 transforms +101/−124；`-Changed -Tier all -Backends all` run 20270102_150701_39760_frth 在跑，25 计划/1631 格，~20 min）；② 已备好（loop_to_each 整弃 + round_copy 位图 + vmap calleeToLift 顺序）；交回→seat-1 批 44。
