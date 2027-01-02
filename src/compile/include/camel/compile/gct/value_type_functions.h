@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-namespace camel::parse::ast {
+namespace camel::compile {
 struct RuleMatchShape;
 }
 namespace camel::core::context {
@@ -53,7 +53,7 @@ void ensureValueTypeFunctionsRegistered();
 /// the identity of the module that declares it (`Context::moduleIdentity`). A rule name means a
 /// rule of one module, so two modules' rules of one name are two elements and `Match` of one is
 /// not `Match` of the other. The way a use wrote the name is not part of it.
-std::string ruleSetNameOf(const camel::parse::ast::RuleMatchShape &shape);
+std::string ruleSetNameOf(const camel::compile::RuleMatchShape &shape);
 
 /// The value a rule set stands for. `names` are the rule names of the set in source order
 /// (`ruleSetNameOf`), `single` says the set was written as one rule instead of an array. The

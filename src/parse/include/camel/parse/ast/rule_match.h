@@ -45,17 +45,15 @@ struct RuleMatchShape {
     std::vector<RuleMatchField> fields;
 };
 
-/// Files `shape` in the table of the module `shape.module` names, under the rule's name and under
-/// the qualified name its declaration wrote.
-void registerRuleMatchShape(
-    const std::string &name, const std::string &qualified, RuleMatchShape shape);
-
-/// The shape the module `module` (its identity) filed under `name`, or nullptr when that module
-/// read no rule of that name.
-const RuleMatchShape *findRuleMatchShape(const std::string &module, const std::string &name);
-
-/// The shapes the module `module` (its identity) declared, one per rule, in no particular order.
-/// The same shape is filed under its name and its qualified name; this answers each rule once.
-std::vector<const RuleMatchShape *> ruleMatchShapesOfModule(const std::string &module);
+/// Where a parse files the shape of each rule its module declares: one call per `rule`
+/// declaration, with the rule's name, the name its declaration wrote and its shape. The AST
+/// builder is given the sink of the context it parses for; a parse given none files nothing, and
+/// no shape is kept anywhere outside a context.
+class RuleMatchSink {
+  public:
+    virtual ~RuleMatchSink() = default;
+    virtual void addRuleMatchShape(
+        const std::string &name, const std::string &qualified, RuleMatchShape shape) = 0;
+};
 
 } // namespace camel::parse::ast

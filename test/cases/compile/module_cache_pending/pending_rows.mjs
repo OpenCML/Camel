@@ -214,9 +214,9 @@ const depsOf = (row) => {
 const firstRow = rows === null ? null : rows.find((row) => row.startsWith('first kind=generic '))
 const pairRow = rows === null ? null : rows.find((row) => row.startsWith('Pair kind=type '))
 check(
-    'a cold run writes the version that states its rows\' relations and each row\'s names',
+    'a cold run writes the version that states its rows\' relations, names and slices',
     cold.status === 0 &&
-        declarationsVersion === 10 &&
+        declarationsVersion === 11 &&
         firstRow !== null &&
         pairRow !== null &&
         depsOf(firstRow).includes('Pair') &&

@@ -22,6 +22,7 @@
 
 #include <sstream>
 
+#include "camel/compile/rule_match_table.h"
 #include "camel/compile/windows_parser_guard.h"
 
 #include "camel/core/context/context.h"
@@ -291,6 +292,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The module this parse reads, by the identity the compiler files its rows and rule heads
         // under: the name alone is shared by every module called `lib`, the identity is not.
         attached.diagnostics->setModuleIdentity(module.context()->moduleIdentity(module));
+        // The rules the parse reads file their shapes in the context's table: the table is the
+        // context's, so two contexts of one process never read each other's shapes.
+        frontEnd->parser->setRuleMatchSink(&camel::compile::ruleMatchTableOf(*module.context()));
         return attached;
     }
 

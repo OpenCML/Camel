@@ -1,0 +1,15 @@
+/**
+ * The entry the cache test runs: it names the library's rule in a `Match` record and prints its
+ * own answer, so a warm run resolves the record from the shape the library's record carries
+ * without the rule's text being read.
+ */
+import { Graph, Node } from graph
+import match_lib
+
+func metric(m: Match<match_lib::add_const>) => int {
+    return m.k + 1
+}
+
+func main() sync {
+    println(1)
+}

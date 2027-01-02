@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "camel/core/tags.h"
+#include "camel/core/node_ref.h"
 
 namespace camel::runtime {
 

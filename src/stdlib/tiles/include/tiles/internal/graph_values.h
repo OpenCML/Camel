@@ -4,6 +4,7 @@
 // Typed aggregate construction shared by GPU wrappers and extracted regions.
 
 #pragma once
+#include "camel/core/type/base.h"
 #include "camel/runtime/draft_fwd.h"
 #include <span>
 namespace camel::tiles {
