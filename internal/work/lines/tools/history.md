@@ -762,3 +762,9 @@
 - **D-243**：`c07cc9f852` 里没有 `test_temp_dir`（合的是 fsh 批 `9e2d0f82bf3f`），新规则与 `selfchecks.test_temp_dir` 仍在 **fsh-dev `ace3f6f057`**；D-243 的 selfchecks/7 module-cache/static-link 用 fsh-dev 尖跑（`-Clean` 状态）：`selfchecks.test_temp_dir` PASS 6.12 s (1/1)、static-link PASS 20.45 s；跑前 8 类计数 907/898/860/881/854/873/563/7 → selfchecks 后 6（第 7 个是别的运行瞬时目录，已消失）；最终跑后计数与 7 例各自红/绿待交回。**`/tmp` 0 删除**（D-242 冻结，全部类）；名单 4,760 目录/25.699 GiB 只报数；`0966` 待决策者日后合进 integration 再补一趟。
 - **已关树清理**：核净后删 `base-0b7acfe158`（1449）与 `free-recorded`（1470）两棵（先树后枝，清单记录）；**`closure-cache` 已被 1580 重新占用（`e0196a9039`）、`agree-red` 保留，不删**。
 - **1588 快车道**：`35c5c3845a`（2 文件 2/2 + AST 1/1；R 本地 Release 三次 4.74/4.696/4.655 s、stdout 2864311），seat-1 落 54 后即合（tests-only、不编）；落点 sha 出来再告 pack-params 换底。
+
+## 2027-01-03T00:42+08:00 D-243 完；D: 保持；fsh-dev 快车道（0966）换尖重试
+
+- **D-243 完**：7 module-cache 全 PASS（`definition_expansion` 首红仅因临时检出缺 `build/test-modules`，补后 PASS 540 ms，测试未改）、static-link PASS 19.49 s；批前 907/898/860/881/854/873/563/7 → 批后 908/899/861/882/855/874/564/6（+1 每类由另一条 `call-record --changed` 旧 runner 并发所致，不属这 8 跑）；**`/tmp` 0 删除**；两棵已关树删（`base-0b7acfe158` 912 MiB、D 下 `free-recorded` 831 MiB）；名单 4,760/25.699 GiB 只报数；host-slots 23/0 ×3；`D:\Projects\Camel-wt\free-recorded` 7.46 GB 与 PID 11460/34052 按 DM 指示留着不动。
+- **D-243 与 0966**：D-243 验的 `fsh-dev ace3f6f057` 内容与将并入的 `0966` 相同（running on Windows 空操作）；DM 已说运行器收尾算验过，**不再为落点重跑**。`/tmp` 仍 0 删。
+- **fsh-dev 快车道**：DM 宽 cap 自测到 6 s（`5a941bcd99`）后重跑；与 1588/454 记录落点让尖中；落成后告知 seat-1（55 底=1588 落点，不必含它）。
