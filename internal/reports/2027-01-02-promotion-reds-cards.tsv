@@ -1,0 +1,8 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+#
+# The red the third landing exposed (1473 builder_generics internal error on a wrapped closure
+# with an unruled callee): 0857 red on a bare base, absent from the 437/438 red table.
+transforms	transforms.jvp_wrapped_closure_unruled_callee.nvm	C-1216-1491

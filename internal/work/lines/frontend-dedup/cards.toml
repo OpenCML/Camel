@@ -23,3 +23,8 @@ done = "建图器里不再有候选选择与 when 求值；两套决议收成一
 id = "C-1216-1488"
 do = "检查器在规则声明处捕获走查那一趟，把每个名字的声明身份（顶层值/函数组/泛型模板组/导入实体，不记类型）记进规则记录；泛型模板各记自己直接读到的；建图器从记录取集合，ruleCapturesOf 删净，确保函数已建/建顶层值挪到真正用值处并写明次序为何不变；记录缺=内部错不退回旧走查；记录随模块进缓存，升格式与 1409 同一次。"
 done = "1459 用例与 rules 各计划四后端期望不变；冷暖缓存一致（记录随模块进缓存，升格式与 1409 同一次）；src 净减；带泛型规则模块编译耗时前后对比；记录缺为内部错无旧走查；R29/30、guards/AST/traces、树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1491"
+do = "批三十 1473 带出新红 \transforms.jvp_wrapped_closure_unruled_callee：0857 裸底红，437/438 表无；jvp_wrapped_closure_floor.cml:14:22 内部错 'record of call to wrap gives no effect for parameter f'。修：记录补效应实参或该形状不当内部错；不放宽。"
+done = "该例回绿（或按规格按名拒、与期望一致）；1473 族不回归；四后端、guards/AST/traces、树净/底尖/merge-tree；R29/30。"
