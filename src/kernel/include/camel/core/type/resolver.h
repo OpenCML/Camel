@@ -524,6 +524,16 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
         return bindable_;
     }
 
+    /// The operator of the rule's URI that the declaration replaces: the declaration states the
+    /// call's parameters and type variables, the replaced operator states what the call's result
+    /// is for the same arguments (its static shape among them). `resolveForCall` answers with the
+    /// operator's instance; a call the operator refuses is refused. Null when the declaration
+    /// replaces no operator.
+    void setResultInference(resolver_ptr_t inference) const {
+        resultInference_ = std::move(inference);
+    }
+    resolver_ptr_t resultInference() const { return resultInference_; }
+
     /// The type variable the rest parameter is typed with (`..xs: ..A`): a call binds it to the
     /// pack of the types of the arguments the rest parameter takes. Empty when it is untyped.
     const std::string &packName() const {
@@ -565,6 +575,8 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     mutable std::shared_ptr<DeclaredFuncTypeResolver> core_;
     mutable std::string pack_;
     mutable bool generic_ = false;
+    /// The replaced operator's resolver, when the declaration stands for an operator of its URI.
+    mutable resolver_ptr_t resultInference_;
 };
 
 } // namespace camel::core::type

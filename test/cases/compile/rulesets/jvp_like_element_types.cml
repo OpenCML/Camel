@@ -1,0 +1,45 @@
+/**
+ * The forward rules of `zeros_like` and `ones_like` are generic in the element type, as their
+ * results are: the tangent of the answer is the zero of the tangent's own width, and the value is
+ * the operand's. A rule that took `float[...]` refused every other width -- `jvp` of an `f32`
+ * `zeros_like` reported that the rule takes `(float[...])` and the operator has `(f32[2])` -- so
+ * each width's value and tangent are read here: the value is the operand's sum, the tangent is the
+ * sum of the incoming tangent (the zero the rule answers is added to the input's own tangent).
+ */
+
+import rulesets.jvp
+import { jvp } from transforms
+import { ones_like, sum, zeros_like } from tensor
+
+func z32(x: f32[2]) => f32 { return sum(zeros_like(x) + x) }
+func o32(x: f32[2]) => f32 { return sum(ones_like(x) * x) }
+func z16(x: f16[2]) => f16 { return sum(zeros_like(x) + x) }
+func o16(x: f16[2]) => f16 { return sum(ones_like(x) * x) }
+func zb(x: bf16[2]) => bf16 { return sum(zeros_like(x) + x) }
+func zf(x: float[2]) => float { return sum(zeros_like(x) + x) }
+func of(x: float[2]) => float { return sum(ones_like(x) * x) }
+
+func main() sync {
+    let x32: f32[2] = [1.0, 2.0] as f32[2]
+    let dx32: f32[2] = [1.0, 0.0] as f32[2]
+    let (v32, t32) = jvp(z32)(x32, dx32)
+    'z32 value={} tangent={}'->format<v32, t32>->println
+    let (vo32, to32) = jvp(o32)(x32, dx32)
+    'o32 value={} tangent={}'->format<vo32, to32>->println
+    let x16: f16[2] = [1.0, 2.0] as f16[2]
+    let dx16: f16[2] = [1.0, 0.0] as f16[2]
+    let (v16, t16) = jvp(z16)(x16, dx16)
+    'z16 value={} tangent={}'->format<v16, t16>->println
+    let (vo16, to16) = jvp(o16)(x16, dx16)
+    'o16 value={} tangent={}'->format<vo16, to16>->println
+    let xb: bf16[2] = [1.0, 2.0] as bf16[2]
+    let dxb: bf16[2] = [1.0, 0.0] as bf16[2]
+    let (vb, tb) = jvp(zb)(xb, dxb)
+    'zb value={} tangent={}'->format<vb, tb>->println
+    let xf: float[2] = [1.0, 2.0] as float[2]
+    let dxf: float[2] = [1.0, 0.0] as float[2]
+    let (vf, tf) = jvp(zf)(xf, dxf)
+    'zf value={} tangent={}'->format<vf, tf>->println
+    let (vof, tof) = jvp(of)(xf, dxf)
+    'of value={} tangent={}'->format<vof, tof>->println
+}

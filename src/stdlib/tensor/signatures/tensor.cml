@@ -23,10 +23,6 @@ export native func zeros::<T>(shape: int[]) => T[...] pure when is_numeric::<T>(
 /// @example ones::<f32>([2, 3])
 export native func ones::<T>(shape: int[]) => T[...] pure when is_numeric::<T>() from 'tensor:ones'
 
-/// A tensor of the given extents whose elements are all value; the element type is the value's.
-/// @example full([2, 2], -1.0)
-export native func full(shape: int[], value: number) => float[...] pure from 'tensor:full'
-
 /// The n by n identity matrix; the element type is the call's, as for `zeros`.
 /// @example eye::<f32>(2)
 export native func eye::<T>(n: int) => T[...] pure when is_numeric::<T>() from 'tensor:eye'
@@ -424,13 +420,14 @@ export native func linear(x: float[...], weight: float[...], bias?: float[...]) 
 
 // ---- gradient ----
 
-/// A tensor of zeros shaped and typed like t.
+/// A tensor of zeros shaped and typed like t: an integer array answers integers, an `f32` array
+/// `f32`.
 /// @example zeros_like([[1.0, 2.0]] as float[1, 2])
-export native func zeros_like(t: float[...]) => float[...] pure from 'tensor:zeros_like'
+export native func zeros_like::<T>(t: T[...]) => T[...] pure when is_numeric::<T>() from 'tensor:zeros_like'
 
-/// A tensor of ones shaped and typed like t.
+/// A tensor of ones shaped and typed like t, as `zeros_like`.
 /// @example ones_like([[1.0, 2.0]] as float[1, 2])
-export native func ones_like(t: float[...]) => float[...] pure from 'tensor:ones_like'
+export native func ones_like::<T>(t: T[...]) => T[...] pure when is_numeric::<T>() from 'tensor:ones_like'
 
 // ---- conversion and display ----
 

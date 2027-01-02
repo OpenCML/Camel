@@ -1,0 +1,11 @@
+/**
+ * `full` fills a numeric tensor: its declaration asks `is_numeric::<T>()`, so a `bool` value
+ * states an element type the operator does not take. The call is refused at the declaration, with
+ * the when-clause as the reason.
+ */
+
+import { full } from tensor
+
+func main() sync {
+    println(full([2], true))
+}

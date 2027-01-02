@@ -10,10 +10,13 @@
  * all — elementwise arithmetic, the reshaping operators, the axis forms of a reduction — but
  * `numel` and `shape` showed the limit is the generic parameter, not the operator: written as
  * `export func numel::<T>(t: T[...]): int when is_numeric::<T>()`, a name whose result type follows
- * its argument declares fine, and the axis reductions below are written the same way. What a
- * declaration still cannot state is a signature that depends on a *value* argument. The operators
- * whose signature the page renders from `lib/tensor/signatures/tensor.cml` are the ones left in C++
- * (design principles 9.4).
+ * its argument declares fine, and the axis reductions below are written the same way. A declaration
+ * can also state the element type a *value* argument carries, as a type variable of the head
+ * (`full::<T>(shape, value: T)`). What a declaration still cannot state is a result **shape** a
+ * value fixes: a creation operator's static extents are computed from the shape argument in C++
+ * (`full`'s here, `reshape_stated`'s below), and the element type of `zeros`, `ones` and `eye` is
+ * the call's alone rather than a parameter's. Those operators' signatures are rendered from
+ * `lib/tensor/signatures/tensor.cml` (design principles 9.4).
  */
 
 // The fixed signatures of the operators of `lib/tensor` (design principles 9.4).
@@ -59,6 +62,18 @@ export resource threads
 // arrays, so there is one arm; an array whose element type nobody stated (the empty array literal
 // `[]`, whose type is `Void[]`) binds no element type and has no candidate here
 // (test/plans/feat/compile/native_declarations.plan.toml, tensor_show_empty_array.cml).
+
+// ---- creation ----
+
+/// A tensor of the given extents whose elements are all `value`. The element type is the value's:
+/// `full([2], 3)` is an `int[2]` and `full([2], 3.0)` a `float[2]`. The call may write the element
+/// type (`full::<f32>([2], 1.0)`), or the position it stands in states it (`let x: f32[2] =
+/// full([2], 1.0)`); a number literal in the value then takes that type, as a literal takes the
+/// type of the number it stands for, while a name bound to a value of another type is refused
+/// (`full::<f32>([2], v)` of a `float`). The extents are those of the shape argument; the static
+/// ones are computed by the operator.
+/// @example full([2, 2], -1.0)
+export native func full::<T>(shape: int[], value: T) => T[...] pure when is_numeric::<T>() from 'tensor:full'
 
 // ---- shape and reshaping ----
 

@@ -178,6 +178,12 @@ struct OpDef {
     /// (`zeros::<f32>(shape)`) or the position gives it (`let x: f32[2, 3] = zeros(...)`), and a
     /// call that does neither is refused (design principles 7.1: no default element type).
     bool elementFromCall = false;
+    /// With `elementFromCall`: the argument whose type *is* the element type, for an operator that
+    /// carries it in an argument rather than in a type parameter (`full(shape, value)` is filled
+    /// with the value it is given: `full([2], 3)` is an int array). The call's stated type or its
+    /// position is still read first; this is the answer when it states neither. -1 when the
+    /// element comes from the call alone.
+    int elementParam = -1;
     VjpFn vjp = nullptr; // reverse-mode rule; nullptr when the operator is not differentiable
     FoldFn foldFromTypes = nullptr; // constant result from argument types, when they fix it
     /// What the operator computes (camel/core/operator_semantics.h), declared to the core

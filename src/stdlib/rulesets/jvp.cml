@@ -2751,12 +2751,16 @@ export rule jvp_log_f(x: f32) { log_f(x) => func (dx: f32) {
 // constant is the zero of the tangent type (design principles 12.1). The tangent the rule hands
 // back is therefore the zero, in the tangent's own type and shape.
 //
-// The zero is written `dt * 0.0` and not built from the shape: a tensor's extents are not in its
+// The zero is written `dt * T(0.0)` and not built from the shape: a tensor's extents are not in its
 // type (design principles 7.4), so the zero has to be carried by a value in hand, and the only
 // value this rule may read is the tangent it was handed -- a node derived from the *primal* cannot
 // be placed on either side of the cut (`jvp_matmul` above records the reason: `split does not
 // build this function`). Scaling the tangent by zero reads no number of it: whatever arrived, the
 // result is the zero of its shape.
+//
+// The rule is generic in the element type, as `zeros_like`'s result is the input's: the tangent
+// type of `f16`, `bf16` and `f32` is that width's own, and a rule that took `float[...]` refused
+// every one of them (the operator had `(f32[2])`, the rule took `(float[...])`).
 //
 // The right side may not name `zeros_like` again -- a name the left side binds is a pattern
 // variable to the right side (`jvp_subtract` above says the same about `subtract`) -- and it takes
@@ -2766,9 +2770,9 @@ export rule jvp_log_f(x: f32) { log_f(x) => func (dx: f32) {
 // The engine registers `tensor:zeros_like` with a tangent space whose zero is the operator itself
 // (`TangentSpace::zerosLikeUri`), so the zero this rule answers and the zero the machinery writes
 // are one value by construction rather than two tables that happen to agree.
-export rule jvp_zeros_like(t: float[...]) {
-    zeros_like(t) => func (dt: float[...]) {
-        dt * 0.0
+export rule jvp_zeros_like::<T>(t: T[...]) when is_float::<T>() {
+    zeros_like(t) => func (dt: T[...]) {
+        dt * T(0.0)
     }
 }
 
@@ -2782,13 +2786,13 @@ export rule jvp_zeros_like(t: float[...]) {
 //
 // The zero is carried by the tangent in hand for the reason the law above states: the extents of a
 // tensor are not in its type, and a node built from the argument's shape cannot be placed on either
-// side of the cut. `dt * 0.0` reads no number of the tangent it was handed.
+// side of the cut. `dt * T(0.0)` reads no number of the tangent it was handed.
 //
 // The engine's registration of `tensor:ones_like` is the same zero, so the two tables state the
 // same fact in the same way rather than agreeing by coincidence.
-export rule jvp_ones_like(t: float[...]) {
-    ones_like(t) => func (dt: float[...]) {
-        dt * 0.0
+export rule jvp_ones_like::<T>(t: T[...]) when is_float::<T>() {
+    ones_like(t) => func (dt: T[...]) {
+        dt * T(0.0)
     }
 }
 
