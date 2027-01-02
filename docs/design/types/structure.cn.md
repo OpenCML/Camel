@@ -148,7 +148,7 @@ export type ShapeOf<T> = match type T {
 export type FirstOf<P> = match type P {
     case (W, ...Rest) => W
 }
-export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>
+export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>> uses F
 ```
 
 - **拆**与**拼**函数类型，以及类型表达式里对包逐成员展开的写法见 [参考：类型](../../reference/types.cn.md) 第 8.3 节。
