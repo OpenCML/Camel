@@ -267,3 +267,9 @@ done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿�
 id = "C-1216-1569"
 do = "daily-all 01-02（8e91 慢表）新慢红：examples/examples.functions.closures.fvm exit 1（expected exit 0；01-01 表无）。届时尖慢层点名重跑验是否仍红；仍红→定位修或按规格改期望单列（R29）；转绿→关并记读数。"
 done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1576"
+do = "`--no-cache` 下 JIT 尾部挂起：200 轮停 iter 180、20 轮停 last done 后 final loss 前（per-iter 值正确）；关 JIT 或加 println/let next 则过；标准口径已由 1546 转绿（jit 5.2 s、执行 4.84 s、编译 0.0064 s）。定性到修或按规格，加最小例四后端。"
+done = "定性（为何无缓存图 JIT 尾部挂起）并修到绿或按规格改期望并单列；最小例四后端；读数/Chenged NEW 0/guards/AST/traces/树净/mt。"
+after = ["C-1216-1548"]

@@ -578,3 +578,8 @@
 
 ## 2027-01-02T14:36+08:00 D-0102-157：850 的 101 全在枝上修、同意
 - 850：101 条 NEW 全在 850 枝上修、不建表认领；**先修最大两类（E-empty、macro 求值）再重数，不逐条修**。
+
+## 2027-01-02T20:39+08:00 关卡 C-1216-1471（478c55c12e）：body-port 10 graphs landed; remaining 14 graphs moved to cards 1574 (state 6) and 1575 (deliver 8).
+
+## 2027-01-02T20:40+08:00 1471 关（body-port 10 图已落）；余 14 图拆成 1574（状态族 6，reds-448，after 1567）与 1575（deliver 族 8，graph-fuse，after 1410）
+- 合并位提醒"枝已合入、卡还开着 C-1216-1471"：查明是老枝 `lane/C-1216-1471-body-port` 已随 478c55c12e8（440）合入；卡面原写的余 14 图（状态族 6：deliver-states/state-slots/components-use；deliver 族 8：filter/value-branch/value-slots/collect-entry/install-word）仍按两车道分做、不改同一段。按"做完的关卡；剩下步骤另开卡"：**1471 关**（commit 478c55c12e8），**开 1574**（状态族 6 图，reds-448，after 1567）、**1575**（deliver 族 8 图，graph-fuse，after 1410）；旧 `wip/C-1216-1471-states` 仍不重用（reds-448 从届时尖新起）。判据照 1471 done：例外清单全清（SLOTS_BADSLOT=0、无新类）、每类点名四后端/guards/AST/traces、树净/底尖/mt、R29/30。
