@@ -505,3 +505,33 @@ verify_script = """
     `the recursive apply carries the callback effect: ${out}`)
 }
 """
+
+[[tests]]
+name = "callback_console_undeclared"
+desc = "A function that calls a callback it was handed and declares nothing is not refused for the callback's console write: the write is the caller's count. The caller's footprint carries the console write through the call, and the call of the function carries the clause the binding gave it."
+case = "../../../cases/modules/resources/callback_console_undeclared.cml"
+args = ["${case}", "test::resources"]
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(input.exit_code === 0, `the callback's console write was refused at the declaration: ${out}`)
+  const footprint = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint main '))
+  assert(footprint.length === 1, `one footprint line for main, got: ${footprint.join(' | ')}`)
+  assert(/write ambient console/.test(footprint[0]),
+    `main's footprint lost the callback's write: ${footprint[0]}`)
+  const call = out.split('\n').filter((l) => l.startsWith('RESOURCES node main ') && l.includes('apply'))
+  assert(call.length >= 1 && call.some((l) => l.includes('apply<uses var console>')),
+    `the call of apply does not carry the callback's clause: ${call.join(' | ')}`)
+}
+"""
+
+[[tests]]
+name = "callee_own_console_undeclared"
+desc = "The declaration's own reading is still counted: a function with an open callback parameter that writes the console itself and declares only `pure` is refused where it writes it, so the callback's reading being the caller's does not hide the body's own write."
+kind = "negative"
+case = "../../../cases/modules/resources/callee_own_console_undeclared.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_output_contains = ["does not keep its resource promise"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

@@ -1280,8 +1280,17 @@ void Builder::checkInferredResources() {
         // that wrote none deliberately carries no `spelling` (see
         // effect_analysis.cpp#publishInferredResources), so this asks the declaration the writer
         // made and not the body's own reach.
+        //
+        // A concrete instance of a generic template is asked for its own reading: the callbacks
+        // its instantiation bound -- a type or `with` argument, the host's resolved value -- are
+        // the caller's values, and the spelling their types state is the caller's reach, not the
+        // instance body's promise. The declaration check of a template and every other graph are
+        // asked for the whole measurement: a callback the declaration itself wrote is the
+        // declaration's own, and what it states the body declares.
         const bool writtenHere = bodyWrittenInPlace(graph.get());
-        if (measured.spelling && !writtenHere && !promised.spelling) {
+        const bool spellingHere =
+            (tmpl != nullptr && !fromDeclarationCheck) ? measured.ownSpelling : measured.spelling;
+        if (spellingHere && !writtenHere && !promised.spelling) {
             reportSpellingNotDeclared(graph);
             return;
         }

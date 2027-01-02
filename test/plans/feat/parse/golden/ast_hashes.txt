@@ -5160,6 +5160,8 @@ d0faf84740eb9b7b ok test/cases/modules/rename/env_old.cml
 b8c6be87a8aefe62 ok test/cases/modules/rename/process_identity.cml
 f0d5ddad324219f9 ok test/cases/modules/rename/process_new.cml
 e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
+7a8579fce8e4b165 ok test/cases/modules/resources/callback_console_undeclared.cml
+7eb439ca14b5340a ok test/cases/modules/resources/callee_own_console_undeclared.cml
 033a2196e8695e77 ok test/cases/modules/resources/conflict_per_resource.cml
 11e2a01b8faa3e50 ok test/cases/modules/resources/effects.cml
 03ddbcf8706bb1d5 ok test/cases/modules/resources/function_value_allocation.cml

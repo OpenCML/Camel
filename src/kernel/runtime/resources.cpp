@@ -26,6 +26,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/members.h"
 #include "camel/facts/chain_place.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
@@ -322,6 +323,18 @@ void addConservativeFunctionArgument(NodeResources &r, bool open = false) {
     r.unknownOpen = r.unknownOpen || open;
 }
 
+/// Whether `value` is the caller's: a port of `graph` -- one of its declared `with` parameters, an
+/// ordinary parameter, or a capture -- with the gates that only forward it stripped. A function
+/// value the graph receives carries the clause the caller's own value states, so a spelling that
+/// clause promises is the caller's reach and not this body's; a value the graph writes where it
+/// stands (a closure, a call's result) is the body's own.
+bool callerSuppliedValue(const camel::graph::Graph &graph, gc_node_ref_t value) {
+    if (value == kInvalidNodeRef || !graph.view().contains(value)) {
+        return false;
+    }
+    return portPlacement(graph, valueBehindGatesOfView(graph.view(), value)).has_value();
+}
+
 /// The resources a function value brings when it is handed to a call. Its ambient accesses and
 /// unknown classes are the caller's count even when the callee never calls it. A use of its own
 /// parameter is supplied by the callee at a call this site cannot see: the actual resource is not
@@ -337,8 +350,11 @@ void addFunctionArgumentAccesses(
         return;
     }
     struct Sink final : FunctionArgumentSink {
-        explicit Sink(NodeResources &read) : r(read) {}
+        Sink(NodeResources &read, bool brought) : r(read), callerValue(brought) {}
         NodeResources &r;
+        /// The value handed over is the caller's: the spelling its type states is the caller's
+        /// reach, not the reading body's.
+        const bool callerValue;
         void openArgument() override {
             addConservativeFunctionArgument(r, /*open=*/true);
             r.unknown.push_back("a function value argument whose resources are open");
@@ -370,9 +386,14 @@ void addFunctionArgumentAccesses(
                 });
         }
         void external(bool value) override { r.external = r.external || value; }
-        void spelling(bool value) override { r.spelling = r.spelling || value; }
+        void spelling(bool value) override {
+            r.spelling = r.spelling || value;
+            if (!callerValue) {
+                r.ownSpelling = r.ownSpelling || value;
+            }
+        }
     };
-    Sink sink{r};
+    Sink sink{r, callerSuppliedValue(graph, operand)};
     readFunctionArgument(graph.view(), operand, sink);
 }
 
@@ -483,6 +504,7 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     }
     into.external |= from.external;
     into.spelling |= from.spelling;
+    into.ownSpelling |= from.ownSpelling;
     into.usedOpenCallback |= from.usedOpenCallback;
     into.unknownAll |= from.unknownAll;
     into.unknownOpen |= from.unknownOpen;
@@ -657,6 +679,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
         const NodeResources r = resolver.node(*graph, ref);
         fp.external |= r.external;
         fp.spelling |= r.spelling;
+        fp.ownSpelling |= r.ownSpelling;
         fp.usedOpenCallback |= r.usedOpenCallback;
         fp.unknownAll |= r.unknownAll;
         fp.unknownOpen |= r.unknownOpen;
@@ -777,6 +800,7 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
     r.external         = fp.external;
     r.declared         = fp.declared;
     r.spelling         = fp.spelling;
+    r.ownSpelling      = fp.ownSpelling;
     r.usedOpenCallback = fp.usedOpenCallback;
     r.unknownAll       = fp.unknownAll;
     r.unknownOpen      = fp.unknownOpen;
@@ -1062,6 +1086,9 @@ NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref
     r.allocates = spec.allocates;
     r.external  = spec.externalEffect;
     r.spelling  = spec.spelling;
+    // The operator's declaration names its own spelling; a spelling a function value in one of its
+    // slots brings is that value's clause, read through `fromFunctionSlots`.
+    r.ownSpelling = spec.spelling;
     if (s == nullptr || !s->resources) {
         if (table.effectOf(id) == sem::Effect::Undeclared) {
             r.unknown.push_back(
@@ -1083,6 +1110,7 @@ NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref
                 fromValue.accesses.end());
             r.external = r.external || fromValue.external;
             r.spelling         = r.spelling || fromValue.spelling;
+            r.ownSpelling      = r.ownSpelling || fromValue.ownSpelling;
             r.usedOpenCallback = r.usedOpenCallback || fromValue.usedOpenCallback;
             r.unknownAll       = r.unknownAll || fromValue.unknownAll;
             r.unknownOpen      = r.unknownOpen || fromValue.unknownOpen;
@@ -1188,6 +1216,7 @@ NodeResources Resolver::fromFunctionSlots(
             r.external                    = measured.external;
             r.declared                    = measured.declared;
             r.spelling                    = measured.spelling;
+            r.ownSpelling                 = measured.ownSpelling;
             r.unknownAll                  = measured.unknownAll;
             r.unknownOpen                 = measured.unknownOpen;
             r.openExternal                = measured.openExternal;
@@ -1281,6 +1310,13 @@ NodeResources Resolver::fromFunctionSlots(
     // a capture, never a dropped one.
     if (where.kind == sem::ResourceBinding::Kind::With) {
         r = fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
+        const auto context = graph.view().inputs(ref, camel::graph::PortGroup::Context);
+        if (size_t(where.index) < context.size() &&
+            callerSuppliedValue(graph, context[size_t(where.index)])) {
+            // The function value is the caller's: the spelling its clause states reaches the
+            // caller, not this body's own reading.
+            r.ownSpelling = false;
+        }
     } else {
         const sem::ResourceSignature &signature = *site.clause;
         r.external                              = signature.external;
@@ -1353,6 +1389,11 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
                 // and an open callback's unknown classes are replaced by that argument's reading.
                 NodeResources r =
                     fromSignature(*site.clause, site.withCount, graph, ref, site.withArgBase);
+                if (callerSuppliedValue(graph, with[0])) {
+                    // The value the call runs is the caller's: the spelling its clause states is
+                    // the caller's reach, not this body's own reading.
+                    r.ownSpelling = false;
+                }
                 addFunctionArgumentAccessesForCall(
                     r,
                     graph,
@@ -1444,7 +1485,11 @@ NodeResources Resolver::fromSignature(
     const auto with                     = view.inputs(ref, camel::graph::PortGroup::Context);
     NodeResources r;
     r.external = signature.external;
-    r.spelling = signature.spelling;
+    // A declaration that names the spelling names it for the caller's reading too: the caller
+    // reaches it through the callee. A caller that reads this at a value its caller supplied turns
+    // the own part off (`callerSuppliedValue`).
+    r.spelling    = signature.spelling;
+    r.ownSpelling = signature.spelling;
     if (!signature.anyOf.empty()) {
         r.unknown.push_back("a call that reaches resources it cannot name");
     }
@@ -1665,6 +1710,10 @@ NodeResources Resolver::streamConsumer(const camel::graph::Graph &graph, gc_node
             }
             r.external = r.external || sig.external;
             r.spelling = r.spelling || sig.spelling;
+            // The stream's type names its producer's resources; the consumer node reads them, so
+            // they are counted here as the node's own reading, the way the base reading counted
+            // them.
+            r.ownSpelling = r.ownSpelling || sig.spelling;
         });
     return r;
 }
@@ -2835,13 +2884,14 @@ struct BeyondCoverage {
 /// those is an item of its own).
 BeyondCoverage beyondCoverage(
     const sem::ResourceSignature &declared, const GraphFootprint &footprint, size_t withCount,
-    EffectContainmentReport *report) {
+    EffectContainmentReport *report, const GraphFootprint *tally = nullptr) {
     BeyondCoverage answer;
     std::vector<std::string> &beyond = answer.beyond;
     // The classes the footprint cannot name, counted one by one: a count that grows is how a
-    // checker that stops looking is made to say so, and the unknown one now also refuses.
+    // checker that stops looking is made to say so, and the unknown one now also refuses. The
+    // tally is the whole reading even when the comparison is the body's own part.
     if (report != nullptr) {
-        for (const sem::AnyUse &use : footprint.anyOf) {
+        for (const sem::AnyUse &use : tally != nullptr ? tally->anyOf : footprint.anyOf) {
             switch (use.cls) {
             case ResourceClass::Unknown:
                 ++report->anyUnknown;
@@ -2916,6 +2966,23 @@ BeyondCoverage beyondCoverage(
     std::sort(beyond.begin(), beyond.end());
     beyond.erase(std::unique(beyond.begin(), beyond.end()), beyond.end());
     return answer;
+}
+
+/// The footprint a declaration is compared against. A body whose own type leaves a callable
+/// parameter open reaches what the caller's value reaches: that part is the caller's count, and
+/// the clause the body is compared with promises nothing about it -- the same part the front
+/// end's declaration check reads (`bodyOwnSignature`, builder_resources.cpp). A body with no open
+/// callable parameter is compared whole: its callbacks are the declaration's own.
+GraphFootprint
+ownPartForDeclaration(const camel::graph::Graph &graph, const GraphFootprint &footprint) {
+    const camel::core::type::FunctionType *type = graph.view().funcType();
+    if (type == nullptr || !camel::core::type::hasOpenResourceParameter(type)) {
+        return footprint;
+    }
+    GraphFootprint own = footprint;
+    own.anyOf          = footprint.ownAnyOf;
+    own.external       = footprint.ownExternal;
+    return own;
 }
 
 /// Why the analysis cannot name what `ref` reaches, in one clause: a refusal names the node, and
@@ -3089,8 +3156,14 @@ std::optional<EffectContainment> effectContainmentViolation(
             continue; // a type that promises nothing covers everything (sem::covers)
         }
         const GraphFootprint footprint = footprintOf(owner, *site.callee);
-        const BeyondCoverage coverage =
-            beyondCoverage(*site.declared, footprint, site.withCount, report);
+        // The counts are of the whole reading; what the declaration is asked to cover is the
+        // body's own part when its type leaves a callable parameter open (`ownPartForDeclaration`).
+        const BeyondCoverage coverage = beyondCoverage(
+            *site.declared,
+            ownPartForDeclaration(*site.callee, footprint),
+            site.withCount,
+            report,
+            &footprint);
         if (coverage.beyond.empty()) {
             continue;
         }
@@ -3373,7 +3446,11 @@ std::optional<CommitViolation> effectBeyondDeclaration(
         return std::nullopt; // a type that promises nothing covers everything
     }
     const GraphFootprint body     = walk.run(&graph);
-    const BeyondCoverage coverage = beyondCoverage(declared, body, type->withTypesCount(), nullptr);
+    const BeyondCoverage coverage = beyondCoverage(
+        declared,
+        ownPartForDeclaration(graph, body),
+        type->withTypesCount(),
+        nullptr);
     const std::vector<std::string> &beyond = coverage.beyond;
     if (beyond.empty()) {
         return std::nullopt;
