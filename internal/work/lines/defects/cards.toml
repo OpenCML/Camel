@@ -226,3 +226,8 @@ done = "36 新红+1497 两条（含 ONNX 两例）回绿；冷编与计划次数
 id = "C-1216-1503"
 do = "prl 闭包预编译链派发 Function 实参计数泄漏（850 新用例 plain_closure_state.check.prl safepoint leak=2；478c 对照定来路；reachable.cpp collectReachableClosurePrograms 每 BIND 现造 Function、计数谁释放；建议 closureProgramFor 按图+环境表直查不造值）。"
 done = "478c 对照定来路；泄漏修好、不改 850 断言；mm.blocks 四后端绿；点名+Changed NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1505"
+do = "1392 的 ContainmentAnswers（pass.cpp）改走事实库：效应包含答案与调用处足迹各登记成一种事实，键与失效归事实库；删 ContainmentAnswers 与自走闭包代码（净行数应降）；运行期状态归 Context（thread_local+Context 裸指针会撞地址复用漏查）；耗时守 1.1%。"
+done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自走闭包删净；净行数下降；耗时守本次 1.1%；点名四后端+module_cache 族、-Changed NEW 0、guards/AST/traces、R29/30、树净/merge-tree；1500 先落。"
