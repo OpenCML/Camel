@@ -40,3 +40,9 @@ id = "C-1216-1493"
 do = "1483 第二笔：规则形状随记录走、Context 持有、不补进程表；两现象各一最小例（冷写缓存第二进程等、带 const 参数规则）；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 done = "两现象最小例两进程都编过、命中缓存、结果同；形状随模块记录走；无进程静态表；点名四后端；R29/30；guards/AST/traces；树净/merge-tree。"
 after = ["C-1216-1483"]
+
+[[card]]
+id = "C-1216-1494"
+do = "1231 余项：prelude/types 读回不抵源编（热比冷慢 fib +23/alloc +11 ms）；读回/事实装配/待读行加分相；评估 prelude/types 回源或行也写事实；冷侧 declare 再涨一并量。"
+done = "读回与待读行分相读数；prelude/types 走源或行走事实二者择一并有依据；热/冷同程序对比出数；-Changed NEW 0；树净/底尖/merge-tree。"
+after = ["C-1216-1231"]
