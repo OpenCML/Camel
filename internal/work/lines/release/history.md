@@ -1142,3 +1142,7 @@
 - **1237**：换底 648 → `3303f2263f`；run8（7 点名四后端 + `-Check all`）排槽；run7（底 7930）84 例 83 绿 1 红=`module_cache_readback::reader.container_readback`（1473 族扣掉）；`-Check all` 的 gate-static document snippets 红非其枝（1481 旧账），run8 复核。
 - **tools**：1449（P193 批 2）交 lane-tools-cleanup（原 owner 去 architecture/1431 后 tools 0 车道）；1489 仍开 defects；`benchmarks/common/__cmc__` TREE 红印证 train.py 写者。
 - **GRU/LeNet**：648 上复现 LeNet `camel_opt_nvm` 15 条断边（D-0102-60 原红）与 GRU `main` 15 条（1441 族）；非 1431/1487 新红。
+## 2027-01-02T09:02+08:00 850A 两套 profile 安装已删（+7G）；1485 交回（585d528be7，进批三十二）；批三十一在编
+- **D-0102-69 执行**：reds-448 已删两套 profile 安装（`/home/zjwei/retained/prl-584b-809059250` 3.7G、`/tmp/850a-B-install` 3.7G）+ `/tmp/850a-*` 脚本/缓存/配对日志；host `/dev/sdd2` 可用 **58G→65G（+7G）**；读数证据保留。**切新行表那一步再量**（同窗交替配对，届时重建 profile 安装 ~3.7G/套）。
+- **1485 交回**（c1b）：枝 `lane/C-1216-1485-closure-precompile`@**`585d528be7`**（底 648；1 笔 6 文件 +191/−15；树净；merge-tree rc0 树 `5d1ce846dc`；探针 `probe/C-1216-1485-1474`@6d8c 不交）。appended：`runtime_graph_appended.jit` 675前 1/现在 5/修后 **1**；`commit_made_no_append` 0/4/0。profile handoff 68=67P/1skip/0F；Release 7 点名 139=129P/**4F**/6skip，4F=`compile.function_value_positions::value_positions` ×4 全 1473 族（扣，未重跑）；四后端齐；R29 无（1474 拟改 1→5/0→4 经 D-0102-51 撤回，期望仍 1/0 修后回 1/0）；R30 闭包程序仍单点 `closureProgramFor`、旧只扫静态值的 scan 并入含 BIND 同函数、无别名；guards 0、AST 无 .cml、traces 0。**1470 四后端在跑**（8421395304，底 648）→ 出数交回即报。→ 批三十二候补。
+- **批三十一在编**（08:58 起，底 b1a2，1443/1471/1480①/1483）；落点后我推 docs 并关卡。
