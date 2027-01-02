@@ -1633,6 +1633,32 @@ void planSlotRows(
                 return;
             }
         }
+        // The holder the arms install is the value of the branch whose arms make it. A group's
+        // chains that never read that slot do not hold the reference in it: the arms that install
+        // the shared value and its own uses answer it, and a release written for the branch's
+        // slot would name a slot empty on the path the group's arm leaves by. A group whose
+        // chains do read the slot keeps the release where the chains meet.
+        if (shared.returnAt != count && released != shared.value) {
+            bool chainsRead = false;
+            for (uint32_t c = 0; c < shared.chainCount && !chainsRead; ++c) {
+                const uint32_t chain = plan.forkSharedChains[shared.chainBegin + c];
+                if (chain >= plan.regionChainHeadPlaces.size() ||
+                    chain >= plan.regionChainAfterPlaces.size()) {
+                    continue;
+                }
+                const uint32_t head  = plan.regionChainHeadPlaces[chain];
+                const uint32_t after = plan.regionChainAfterPlaces[chain];
+                for (const Use &use : usesOf[released]) {
+                    if (!use.release && use.position >= head && use.position < after) {
+                        chainsRead = true;
+                        break;
+                    }
+                }
+            }
+            if (!chainsRead) {
+                continue;
+            }
+        }
         usesOf[released].push_back(
             Use{.position = shared.returnAt, .release = true, .scope = scope});
     }
@@ -3733,8 +3759,14 @@ void planSlotRows(
                     if (!branchResult) {
                         makesAt[resultPos].push_back(
                             Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
-                        ownLoopPort(resultNode);
                     }
+                    // The body's result is the repetition's own value: a plain result is made into
+                    // the round's value slot at its position, a branch's result is installed there
+                    // by its arms where they meet. Either way the next round's head clears the
+                    // slot, so the walk places no drop of the value: a branch's value must not be
+                    // dropped at the merge (the slot is full on the path the arms leave by), and
+                    // the repetition's exit row gives it back.
+                    ownLoopPort(resultNode);
                     // The path that leaves: the round's result tuple is released where the walk
                     // meets the repetition (the driver emptied the slot at the round's head; the
                     // rows give the slot back on the path that leaves as a tuple of its own).
@@ -3792,17 +3824,17 @@ void planSlotRows(
                     }
                 }
                 // The condition's nodes: this frame has no round of its own, so none of them is
-                // the walk's to place. The body's nodes are the walk's for a repetition that does
-                // not hand out a run: its round runs in this frame when the consumer drives it
-                // (the checker walks that round), so a value the body makes and a use the body has
-                // in it need their rows where they stand. A repetition handing out a run per round
-                // hands its body to the consumer's frame, and there the body's nodes stay with the
-                // repetition's own rows. The body's result is the one the repetition hands out: it
-                // is made in the round and read out where the repetition stands, and the walk
-                // places it like any other value the round makes (the install note above is its
-                // use). A port of the body is not the round's to make: the element, and a state
-                // the state rows own, are the repetition's own rows, so a result that names one
-                // of them stays with them.
+                // the walk's to place. The body's nodes are the walk's: its round runs when the
+                // consumer drives it (the checker walks that round), so a value the body makes and
+                // a use the body has in it need their rows where they stand. That holds for a
+                // repetition handing out a run per round too: the run is the body's own value in
+                // the round, the frames the rounds run in are the consumer's, and the rows at the
+                // body's positions are the same rows there. The body's result is the one the
+                // repetition hands out: it is made in the round and read out where the repetition
+                // stands, and the walk places it like any other value the round makes (the install
+                // note above is its use). A port of the body is not the graph's to make: the
+                // element, and a state the state rows own, are the repetition's own rows, so a
+                // result that names one of them stays with them.
                 bool bodyPortResult = false;
                 for (const gc_node_ref_t port : graph.view().regionParameters(loop.bodyRegion)) {
                     if (port == loop.bodyResultNode) {
@@ -3812,10 +3844,50 @@ void planSlotRows(
                 }
                 // A repetition whose body declares more than the element and the round's index
                 // walks a space written as several sequences (`for (x, y) in (a, b)`): the round
-                // binds one port per sequence, and the rows make only the single element port
-                // (`element` above), so such a body stays with the repetition's own rows.
-                const bool bodyRunsHere  = !loop.handsOutARun && loop.bodyPortCount <= 2;
+                // binds one port per sequence, and the repetition's own rows make them (the lead
+                // ports below), so such a body too is the walk's.
+                const bool bodyRunsHere  = loop.handsOutARun || loop.bodyPortCount <= 2;
                 const uint32_t bodyFirst = loop.hasFilter ? loop.condEnd + 1 : loop.testAt + 1;
+                // The body's own lead ports: the element, an EACH's index and the stream
+                // components a space of several sequences pulls. A port is a region's parameter,
+                // not a value the graph makes, so the walk lists no rows for it; the round binds
+                // it where the round begins, and the body's uses of it are the port's to read or
+                // install. Without these rows a body that passes the element on (a call's formal,
+                // a construction's member) has a use with no slot to read.
+                {
+                    const uint32_t handoverAt = loop.hasFilter ? loop.condEnd : loop.testAt;
+                    const uint32_t leadFrom   = handoverAt + 1;
+                    const std::span<const gc_node_ref_t> leadPorts =
+                        graph.view().regionParameters(loop.bodyRegion);
+                    for (size_t e = 0; e < bodyLead && e < leadPorts.size(); ++e) {
+                        const gc_node_ref_t port = leadPorts[e];
+                        if (port >= nodeCount || port == loop.bodyResultNode ||
+                            loopPortMark[port] != 0 || !valueIsCounted(graph.view(), port)) {
+                            continue;
+                        }
+                        const gc_data_idx_t slot =
+                            port < plan.dataIndexByRef.size() ? plan.dataIndexByRef[port] : 0;
+                        if (slot <= 0) {
+                            refuseDeliver("loop-deliver-lead-slots");
+                            return;
+                        }
+                        std::vector<Use> leadUses;
+                        bool leadUsesOk = true;
+                        scanStatePort(port, leadFrom, loop.position, leadUses, leadUsesOk);
+                        if (!leadUsesOk) {
+                            refuseDeliver("loop-deliver-lead-use");
+                            return;
+                        }
+                        scanArmInstalls(port, leadFrom, loop.position, leadUses);
+                        for (const Use &use : leadUses) {
+                            appendUse(port, use);
+                        }
+                        makesAt[handoverAt].push_back(
+                            Row{.kind = Kind::Make, .to = slotRef(slot), .scope = roundScope});
+                        placePort(port, slot, leadFrom, loop.position, handoverAt);
+                        ownLoopPort(port);
+                    }
+                }
                 // The repetition's own rows write its ports: the condition's ports and the body's
                 // first (its element, at the test). The condition's other nodes run in this frame
                 // when the consumer drives a round, as the body's do: the walk places the values
@@ -3874,8 +3946,12 @@ void planSlotRows(
             // A repetition that delivers its value as a stream is no array the rounds fill: its
             // node's slot holds the recipe, and its rounds hand their elements out where they run
             // (`deliveredRoundValue`) or through the run's activity. An install row into that slot
-            // would be a row with no array to install into.
-            if (!loop.keyed && !loop.delivers &&
+            // would be a row with no array to install into. The one delivering shape that does
+            // fill its own slot is a repetition whose rounds hand out a run: its value is the
+            // collection the runs' elements join, and each round's run is spread into it where the
+            // repetition stands (the value's slot is made before the tests, `delivering value`
+            // below).
+            if (!loop.keyed && (!loop.delivers || loop.handsOutARun) &&
                 (loop.join != ExecLoop::Join::Loop ||
                  (loop.collectionCount != 0 && loop.stateCount == 0))) {
                 // An EACH installs the round's result into the value's elements at the round's
@@ -6726,10 +6802,10 @@ void planSlotRows(
         [&](auto &&self, uint32_t from, uint32_t to, std::vector<uint32_t> chain, int32_t skipLoop)
         -> void {
         for (uint32_t position = from; position <= to;) {
-            if (position < plan.step.size() && plan.step[position] == ExecStep::Leave) {
-                ctxAt[position].push_back(Ctx{chain, false});
-                return;
-            }
+            // A position whose path leaves (`ExecStep::Leave`, a call that never returns) still
+            // has its moment: the rows the checks expect around a counted argument at a call
+            // after the leave, and the end-of-graph hand-over, are laid like the rows of any
+            // other position. The walks that run the table stop at the leave and never run them.
             int32_t loopHere = -1;
             for (size_t li = 0; li < plan.loops.size(); ++li) {
                 const ExecLoop &loop = plan.loops[li];
