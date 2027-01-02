@@ -74,3 +74,28 @@ done = "c3 训练四后端跑完、损失降、对 PyTorch 误差内一致；拒
 id = "C-1216-1537"
 do = "四份示例第二遍试编译：副本改自写错五处并临时拆嵌套解构、rl-cartpole 轴写 <1>、stop_gradient 从 laws 引、var 形状丢失处加 as；临时处只在副本、逐处标缺口。重点：Neural ODE 穿过未知步数循环反向求导（状态推进+->last）四后端梯度对有限差分；智能体 prl 总时长；RL 去 vmap with 后剩什么。交回：每份到哪步、剩哪几条、草稿路径。"
 done = "四份每份到哪一步、剩哪几条、改好的草稿全文路径；临时处逐处标缺口不算示例写法；Neural ODE 反向求导四后端梯度对有限差分结论、RL prl 总时长、去 vmap with 后剩什么；只读 src、不动代码。"
+
+[[card]]
+id = "C-1216-1539"
+do = "张量参考页例子全跑通：用 check-doc-snippets 跑 docs/reference/stdlib-tensor.cn.md 全部例子，末尾训练循环四后端各跑一遍报损失是否下降；页错改页，代码没做到的归 1540–1543。"
+done = "全页例子跑通（页错改页）；训练循环四后端各报损失下降与否（原文）；没做到的落 1540–1543 卡；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1540"
+do = "@、matmul、linear 签名声明 f64 但实现只 f32：补 f64 前向与求导（四后端）；最小例入现有计划。"
+done = "f64 前向+求导四后端绿；最小例入现有计划；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1541"
+do = "三维以上、两边秩都已知的 matmul 求导被拒（多头注意力 q@transpose(k)）：转置律按批维广播写一条通用、不按秩分情形；matmul_transpose_rank_three 由拒绝改为有限差分对照。"
+done = "通用批维广播转置律；rank3 例由拒绝改有限差分对照四后端；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1542"
+do = "tensor.cml 签名与实现不符：softmax/log_softmax 轴与 reshape/unsqueeze/permute/concat 配置圆括号 vs 实现尖括号；逐元素注释称取较宽类型 vs 实现拒绝；nn.cml embedding 下标 f32。签名改与实现一致、重生成签名页并核参数落哪边。"
+done = "签名与实现一致；签名页重生成（docsgen 枝）；参数落边核对一次；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1543"
+do = "vmap 补 linear、softmax、log_softmax、layer_norm 规则（四后端 batch 对照）。"
+done = "四条规则四后端 batch 对照绿；例入现有计划；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"

@@ -462,3 +462,7 @@
 - **1533（规则记录）→ stream**（不排 rule-engine-b 后）：**① `rule_match_table.cpp:43-52` 同名互盖单独先交**；**② `builder_generics.cpp:1326` 约 380 行删、检查器记规则读到的顶层值（声明身份）——先与 fmt 对检查器/记录文件再动**；③ `rule_head.cpp:484` 包展开全查；④ `unifyTypeVars` 两版（4306/:4410）统一或删。stream 次序：1465 补 `[NEW]` 读数 → 1533 → 1534 → 1385（等 1491 第二笔）。rule-engine-b 次序改为 1500/1508 → 1527 → 1535。
 - **1536 读法确认**：①② 归 1448 S2（p6 一起写、不另做），③④ 留 1536 给 grad-slow。
 - **1465 可进批 41**；Windows 以 CI 退出崩溃数为准、落点后报修前/修后各几个。
+
+## 2027-01-02T15:00+08:00 常驻线 2 车道补位；1448 S2 后分支收口归 kernel 增量
+- 看门人报 frontend-dedup 该 2 条只 1 条（只 fmt 绑在线上）并连拒 language 派工 D-158..171：**把 stream 的绑定改到 `C-1216-1533`**（它按 D-161 下一件就是 1533）→ frontend-dedup = fmt（1491）+ stream（1533）两条；**kernel-tidy ②-1（1480）交回后做 1502 时绑 `C-1216-1502`**，保持两条在线上。ghost 1cbd31d1 在 buffer（dev 14/14 满）无卡。
+- **D-142① 裁 (A)**：kernel `graph_txn.*` 由 exec-unify 落纯 kernel 增量（`beginBranch([existing])`/`addArm`/`setArmResult`/`finishBranch`/`discard`，`pick` 保留；`BranchHandle` 步与 `note*Branch` 记账/未关报错搬过来；不删 `branch_draft.h`），p6 再一笔迁用户（branch_walk.h、reinterp_walk.cpp/.h、jvp.cpp、rule_expand.cpp、transpose/walk.cpp、walk_member.h、3 处注释）+删 `branch_draft.h`；**位置 S3 开头独立一笔**（不并 S2 末）；`beginBranch(existing)` 无调用点则随句柄删；净行粗估 −150、行为零变化。
