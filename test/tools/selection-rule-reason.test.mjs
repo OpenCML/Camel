@@ -56,6 +56,16 @@ check(
     JSON.stringify(astReason && astReason.reasons),
 )
 
+// The first rule that names a path takes it, so the rule for one table under `src/kernel/` has to
+// stand before the wide rule of that directory: a table of examples is read by two plans, not by
+// most of the fast layer.
+const pins = plansForChanges(['src/kernel/diagnostics/examples.tsv'])
+check(
+    'the diagnostics tables are taken by their own rule, not by the wide kernel rule',
+    pins !== null && pins.names.length === 2 && !pins.names.includes('feat/compile'),
+    JSON.stringify(pins && pins.names),
+)
+
 const everyFile = astHits.find((hit) => hit.includes(FRONTEND) && /^rule \S+ -> /.test(hit))
 const pattern = everyFile ? (/^(?:every-file |)rule (\S+) -> /.exec(everyFile) || [])[1] : null
 check(
