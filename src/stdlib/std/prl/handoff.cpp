@@ -8,6 +8,7 @@
 #include "handoff.h"
 #include "handed_over.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
@@ -20,7 +21,6 @@
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/observer.h"
 #include "camel/execute/operator_call.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/exec_plan.h"

@@ -11,7 +11,7 @@
  * Camel declaration that names the operator with a `from` clause, and the operator table a module declares it in
  * (`OperatorTable::declare` / `declareResources` / `set` / `setResolver`, or the record API's
  * `CppRegistration`). Both entrances write the operator record, and the record is what a reader of
- * the effect asks (`camel/ops/operator_record.h`, item `uses`; `core.arrangeable`,
+ * the effect asks (`camel/core/operator_record.h`, item `uses`; `core.arrangeable`,
  * `tiles::touchesNothing`). So the question "which operators say nothing" is a question about the
  * record, and the record is read through `camel inspect --ops <program>`, which prints for every
  * operator of the modules a program imports:

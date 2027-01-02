@@ -158,13 +158,13 @@ ProfilePass::ProfilePass(
     // The commit-check counts are asked and answered later than the kernel map: a commit runs
     // inside the program, so this constructor is early enough, and it is the one place a
     // construction that does not come through the command line reaches. Nothing is printed unless
-    // the site that prints finds the word and a profile build (camel/profile/build_mode.h).
+    // the site that prints finds the word and a profile build (camel/core/build_mode.h).
     if (commitCheckCounts_) {
         camel::profile::setCommitCheckCounts(true);
     }
     // The live-version holders, the same way: the sweep that prints the line runs inside the
     // program, so this constructor is early enough. Off is the default, and a profile run that
-    // never names the parameter writes nothing (camel/profile/build_mode.h, kProfile).
+    // never names the parameter writes nothing (camel/core/build_mode.h, kProfile).
     if (liveVersionHolders_) {
         camel::profile::setLiveVersionHolders(true);
     }

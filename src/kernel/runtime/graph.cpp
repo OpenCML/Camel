@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/graph.h"
+#include "camel/core/error/runtime.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/chain_place.h"
 #include "camel/facts/control_regions.h"
@@ -43,6 +44,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/array.h"
@@ -57,7 +59,6 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/graph/oper_shape.h"
-#include "camel/ops/operator_record.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
@@ -5146,3 +5147,15 @@ void FramePool::markFrameGraph(
 }
 
 } // namespace camel::core::context
+
+namespace camel::core::error {
+
+camel::runtime::GraphId runtimeGraphIdOf(const camel::runtime::GCGraph *graph) noexcept {
+    return graph != nullptr ? graph->id() : camel::runtime::kInvalidGraphId;
+}
+
+std::string runtimeGraphNameOf(const camel::runtime::GCGraph *graph) {
+    return graph != nullptr ? graph->name() : std::string();
+}
+
+} // namespace camel::core::error

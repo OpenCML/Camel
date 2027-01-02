@@ -25,7 +25,6 @@
 #include "rule_expand.h"
 #include "rule_types.h"
 
-#include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"

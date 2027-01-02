@@ -3,6 +3,7 @@
 
 #include "fastvm.h"
 #include "camel/core/arrival_table.h"
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
@@ -23,7 +24,6 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/call_handoff.h"
@@ -1348,7 +1348,7 @@ const Function *FastVMSchedPass::apply(const camel::runtime::Program *program, s
             vm->statsWrite();
             if (camel::core::mm::statsReportEnabled()) {
                 // These six readings are carried only by a profile build: a Release build keeps
-                // neither the counters nor these names (camel/profile/build_mode.h). `gc_stats`
+                // neither the counters nor these names (camel/core/build_mode.h). `gc_stats`
                 // alone still decides whether a profile run prints the allocator's report.
                 if constexpr (camel::profile::kProfile) {
                     std::cerr << "fvm_code_bytecodes=" << vm->bytecodeCount() << '\n';
@@ -3362,7 +3362,7 @@ size_t FastVMSchedPass::graphEntryPc(
         // opens `fvm:bytecode`, and is a part of this phase and not a second reading of it). A
         // profile build reports it as the phase `first_execution`; a Release build carries no phase
         // here, so the reader finds the key only in the build that can measure it
-        // (`camel/profile/build_mode.h`). Nothing about which version runs when changes.
+        // (`camel/core/build_mode.h`). Nothing about which version runs when changes.
         std::optional<camel::utils::phase::Scope> firstExecutionPhase;
         if constexpr (camel::profile::kProfile) {
             firstExecutionPhase.emplace("first_execution");

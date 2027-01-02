@@ -35,6 +35,7 @@
 #include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
@@ -43,7 +44,6 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/facts/facts.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/env_table.h"
 

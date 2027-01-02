@@ -23,8 +23,8 @@
 
 #include "../type.h"
 #include "camel/core/operator.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_semantics.h"
-#include "camel/ops/operator_record.h"
 #include "vjp.h"
 
 #include <functional>

@@ -5,6 +5,7 @@
 
 #include "camel/core/arrival_request.h"
 #include "camel/core/arrival_table.h"
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
@@ -13,7 +14,6 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/observer.h"
 #include "camel/execute/pass/runtime_sched.h"
-#include "camel/profile/build_mode.h"
 #include "camel/runtime/freed_graph_watch.h"
 #include "camel/runtime/graph.h"
 #include "compile.h"
@@ -445,7 +445,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // The hosted activation the interpreter is running for the host, when it may stop at a wait.
     HostedCallState hostedCall_;
     /// Counters of the hosted wait path, for `std::prl wait_stats=true`. They are counted and
-    /// reported only by a profile build (`camel/profile/build_mode.h`); a Release build keeps the
+    /// reported only by a profile build (`camel/core/build_mode.h`); a Release build keeps the
     /// counts nowhere, and a run that asks for them is told they are not recorded there. They
     /// describe the path this run took, not a second gate: a candidate that does not satisfy the
     /// wait conditions runs its blocking kernel as before.
@@ -500,7 +500,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
     /// for the run's account of which back end ran the stream. A profile build resets them at the
     /// start of each run and reports them in `statsAtExit` under `gc_stats`; a Release build
-    /// carries neither the reset, the addition nor the report (`camel/profile/build_mode.h`).
+    /// carries neither the reset, the addition nor the report (`camel/core/build_mode.h`).
     size_t streamRegionOpens_   = 0;
     size_t streamProducerPulls_ = 0;
     /// Runs whose reachable graphs held a JOIN, and which the node VM ran instead (see apply).

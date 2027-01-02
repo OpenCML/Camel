@@ -29,6 +29,7 @@
 #include "builder_support.h"
 
 #include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"
@@ -39,7 +40,6 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
-#include "camel/ops/operator_record.h"
 
 #include <string>
 

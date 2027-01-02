@@ -3,8 +3,8 @@
 
 #include "mir_encode.h"
 #include "../regalloc/regalloc.h"
+#include "camel/core/build_mode.h"
 #include "camel/core/context/frame.h"
-#include "camel/profile/build_mode.h"
 
 #include <climits>
 #include <vector>

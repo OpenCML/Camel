@@ -7,9 +7,9 @@
 
 #include "version_state.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
-#include "camel/profile/build_mode.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"

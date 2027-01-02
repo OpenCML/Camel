@@ -32,13 +32,13 @@
 #include "camel/core/module/introspect.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
-#include "camel/ops/operator_record.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/env_table.h"
@@ -478,7 +478,7 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
             LoadingModuleScope loading(*this, name);
             // The load stated the operators and their shapes; the module's statements are all in,
             // so the records it filled are published now and a later statement of one is refused
-            // (camel/ops/operator_record.h, "a record is completed while modules load"). A
+            // (camel/core/operator_record.h, "a record is completed while modules load"). A
             // statement that disagrees with a value the process already published is this load's
             // failure, not a state this code has no answer for: it leaves as the catalog's
             // diagnostic rather than as an exception nothing on this path catches.

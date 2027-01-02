@@ -61,8 +61,8 @@
  *    reader that compares versions, and it refuses a key the process cannot satisfy.
  */
 
+#include "camel/core/operator_record.h"
 #include "camel/core/resource_semantics.h"
-#include "camel/ops/operator_record.h"
 
 #include <atomic>
 #include <cstdint>

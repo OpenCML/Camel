@@ -10,7 +10,7 @@
 
 ## 2. 边界与接口
 
-- 记录与登记：`src/kernel/ops/include/camel/ops/operator_record.h#Record`、`CppRegistration`、`Stated`；`src/kernel/ops/operator_registry.cpp`。
+- 记录与登记：`src/kernel/include/camel/core/operator_record.h#Record`、`CppRegistration`、`Stated`；`src/kernel/ops/operator_registry.cpp`。
 - 查询门面：`src/kernel/include/camel/core/operator_table.h#OperatorTable`（`intern`、`lookup`、`recordOf` 与各问题各一个读法）。核心算子名：`src/kernel/include/camel/core/operator_names.h`（`isCoreOperatorUri`、`coreOperatorUri`、`kCoreOperatorProtocol`）。
 - 执行器：`src/kernel/include/camel/execute/executor.h#Executor`、`src/kernel/execute/executor.cpp#ExecutorManager`。内建算子：`src/kernel/builtin/`（内核分层最上，`src/kernel/builtin/install.cpp#camel_install_builtin` 是安装入口）。
 - 定义图：`src/kernel/include/camel/runtime/definitions.h#DefinitionStore`。资源表示：`src/kernel/include/camel/core/resource_set.h`；子句解析与打印：`src/parse/include/camel/parse/resource_clause.h`。

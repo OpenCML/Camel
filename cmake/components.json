@@ -65,6 +65,7 @@
         "src/stdlib/std/include",
         "src/stdlib/std/exec/include",
         "src/stdlib/std/fvm/include",
+        "src/stdlib/std/nvm/include",
         "src/stdlib/std/cxx/opt/include",
         "src/stdlib/std/gir/include",
         "src/stdlib/std/gir/dot/include",

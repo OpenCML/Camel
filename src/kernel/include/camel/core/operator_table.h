@@ -606,7 +606,7 @@ class OperatorTable {
     std::optional<OperatorTraits> find(std::string_view uri) const;
 
     /**
-     * The operator's record (`camel/ops/operator_record.h`), or nullptr for `kNoOper`. The record
+     * The operator's record (`camel/core/operator_record.h`), or nullptr for `kNoOper`. The record
      * is where an item both entrances state is kept once; a reader that holds an `OperId` -- a
      * node, a pass looking at one -- reaches it here, because the record is keyed by its own id
      * and this table seats that id when it interns the URI. Lock-free: the id is seated at intern
@@ -1225,7 +1225,7 @@ class OperatorTable {
         /// `groupOf` answers. Written under mutex_ when the group is declared and when the URI is
         /// interned after its group; read lock-free (`sameFamily`).
         std::atomic<std::int32_t> group{-1};
-        /// The operator's id in the operator registry (`camel/ops/operator_record.h`), seated when
+        /// The operator's id in the operator registry (`camel/core/operator_record.h`), seated when
         /// the URI is interned and never changed after: `recordOf` reads this. A node holds an
         /// `OperId` and the record is keyed by its own id, so this is the one place the two are
         /// joined, and joining them at intern is what keeps a reader from searching by URI text.

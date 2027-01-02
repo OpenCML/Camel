@@ -67,8 +67,8 @@
 
 #pragma once
 
+#include "camel/core/operator_record.h"
 #include "camel/core/sequence_use.h"
-#include "camel/ops/operator_record.h"
 
 #include <cstdint>
 #include <functional>

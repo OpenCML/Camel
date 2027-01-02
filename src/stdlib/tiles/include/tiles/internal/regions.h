@@ -123,11 +123,11 @@ std::string loopEligibility(
 bool structuralOperator(core::OperId oper);
 /// Whether running the operator touches nothing the device has to leave on the host: it reaches no
 /// resource and nothing outside the program. Read off the footprint the operator record carries
-/// (`camel/ops/operator_record.h`: `external` the reach the clause states, `ResourceSpec::none` the
-/// reading that no access is declared and nothing is allocated), not off the clause's own promise
-/// `pure`, which answers "the clause states no write" -- the operator's answer about itself, and
-/// not the question a `#on(tiles::gpu(0))` scope asks. This is a placement question, not the
-/// scheduling one
+/// (`camel/core/operator_record.h`: `external` the reach the clause states, `ResourceSpec::none`
+/// the reading that no access is declared and nothing is allocated), not off the clause's own
+/// promise `pure`, which answers "the clause states no write" -- the operator's answer about
+/// itself, and not the question a `#on(tiles::gpu(0))` scope asks. This is a placement question,
+/// not the scheduling one
 /// (`core.arrangeable`, `camel/facts/arrangeable.h`): whether the device can run the operator, not
 /// whether a pass may move it.
 bool touchesNothing(core::OperId oper);

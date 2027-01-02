@@ -275,7 +275,7 @@ class DerivativeRegistry {
     /// Registers (or replaces) the reverse-mode rule of the operator `uri` names. The URI is the
     /// name a module writes at load time; the rule is filed under the operator's `OperId`, which
     /// is how it is read back -- the same key every other operator fact has
-    /// (camel/ops/operator_record.h: "never the URI text a rule happens to be named after").
+    /// (camel/core/operator_record.h: "never the URI text a rule happens to be named after").
     void setRule(std::string_view uri, VjpRule rule);
     /// The rule of the operator `id`, or nullptr. A rule filed before the operator was first
     /// mentioned is filed under the id that mention gave it, so the two always meet.

@@ -4,9 +4,9 @@
 #include "camel/core/rtdata/variant.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/profile_hooks.h"
 #include "camel/core/rtdata/equality.h"
 #include "camel/core/type/enum.h"
-#include "camel/profile/profile.h"
 #include "camel/utils/brpred.h"
 
 #include <cstdio>

@@ -34,6 +34,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/execute/stream_recipe.h"
 #include "camel/graph/graph_view.h"
+#include "camel/nvm/schedule.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/call_handoff.h"
@@ -3735,6 +3736,30 @@ openRegionOnReferenceExecutor(const ::Stream &recipe) {
     return pass->openRegion(recipe, pass);
 }
 
+/// The runner's pass: one node VM pass, constructed with the caller's context and held for the
+/// runner's lifetime.
+struct NodeVMRunner::Impl {
+    NodeVMSchedPass pass;
+    explicit Impl(const camel::core::context::context_ptr_t &context) : pass(context) {}
+};
+
+NodeVMRunner::NodeVMRunner(const camel::core::context::context_ptr_t &ctx)
+    : impl_(std::make_unique<Impl>(ctx)) {}
+
+NodeVMRunner::~NodeVMRunner() = default;
+
+slot_t NodeVMRunner::callFunction(
+    ::Function *function, std::span<const slot_t> arguments,
+    std::span<const slot_t> withArguments) {
+    return impl_->pass.callFunction(function, arguments, withArguments);
+}
+
+slot_t NodeVMRunner::callGraph(
+    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+    std::span<const slot_t> arguments, std::span<const slot_t> withArguments,
+    std::span<const slot_t> closure) {
+    return impl_->pass.callGraph(program, graph, arguments, withArguments, closure);
+}
 
 // The caller this unit owns, registered by `camel_install_std()` walking the std block's
 // registration table (src/stdlib/std/registrations.gen.cpp): the macro and the table are what say

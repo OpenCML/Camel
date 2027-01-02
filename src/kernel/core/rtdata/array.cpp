@@ -12,6 +12,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/profile_hooks.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
@@ -19,7 +20,6 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/pure.h"
 #include "camel/core/type/text.h"
-#include "camel/profile/profile.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/number_text.h"
 
