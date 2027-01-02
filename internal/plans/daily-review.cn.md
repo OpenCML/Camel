@@ -366,3 +366,23 @@
 热路径：经函数值的每次调用都拿一把上下文的锁（`ClosureProgramCache::find`）。
 
 下次从 `466a6a7544` 接着审。没细读的：槽位表与核对主体约 2000 行、`split.cpp` 与 `transpose/members`、记录解码主体、`unit_cache`、解析器、`rewrite/module.cpp`。
+
+## 代码审查（integration 尖 `40a5eb842e`，自 `466a6a7544` 起非合并提交 53 笔，四路只读，派出的逐条对过代码，没有实跑）
+
+`src` +11020 −3938，净增 7082 行，到 70.2 万行。最大三块：槽位行的执行 `slot_exec.cpp` 1763，循环驱动 `loop_frame.h` 961，检查器读函数体 `body_reader.h` 343。前两块新旧两套并存，旧的还没删。
+
+会算错的：
+
+- 槽位行合入后默认模式的循环变慢，且每轮耗时随轮数涨；表的大小由图定，解释不了后一样，成因待采样。一次运行里循环与行来自两份计划，会越界。
+- 臂里读函数形参的成员时，余切写进 `residualBack`，这张表只写不读（`transpose/walkmachinery.cpp:1581`）；臂内隔两层读外层聚合也可能丢（`members/access.cpp:59` 与 `walk.cpp:1802` 两处各跳一次）。给出的梯度偏小，没有诊断。
+- 转置与切分都不认循环的过滤区域（`members/loop.cpp:45`、`split_loop_cut.cpp:171`），直接对线性函数调用时错。
+- `rewrite(at:)` 不比图，别的函数里同号节点一起改；对泛型规则与反向匹配不起作用（`rewrite/module.cpp:3042、3226`）。匹配记录按名字前缀定变体，取不到就用第 0 个（2153）。
+- 内层函数按形参编号的写直接并进外层总结（`body_reader.h:413`）；被调体读不到时仍可能判读全（661）。
+- 缓存读回失败，发布构建里一半用记录一半用源码（`builder_cache.cpp:5470`）。
+- `uses only []` 读成不写子句（`parse/src/ast/builder.cpp:935`）；`from` 与函数体可以同写（`parser.cpp:1236`）。
+
+两份真相：pair 调用的闭包值由 `residualsOf` 与 `buildSplitGraph` 各算一遍；资源实参在建图器缺记录时自己补（`builder_generics.cpp:4860`）；动作规则要不要 `WhenCall` 在三处判据不同。
+
+进程级状态：分支残差的枚举表（`split.cpp:2507`）。
+
+下次从 `40a5eb842e` 接着审。没细读的：`slot_rows.cpp` 与 `slot_check.cpp` 主体、`recordProblem` 中段与写缓存一段、`builder_rule.cpp`、`lexer.cpp`、`rewrite/fact.cpp` 与 `proof`、`jvp.cpp` 与 `vmap.cpp` 的其余部分。
