@@ -462,20 +462,6 @@ class GraphDraft : public camel::graph::Graph {
     const Program *program() const { return program_; }
     void setProgram(const Program *program) { program_ = program; }
 
-    /// The draft the owner holds for graph `target`, which a call of this draft names: a session
-    /// that rewrites several graphs holds a draft for each, and the facts of a call read the
-    /// callee's draft -- the version the commit will deliver -- and not the frozen version the
-    /// program last held. Empty when the owner holds no draft for the target (the front end's
-    /// drafts, a draft decoded on its own): the call then answers from the graph the program
-    /// holds, as it did before.
-    void setDraftOfTarget(std::function<const GraphDraft *(const camel::graph::Graph &)> lookup) {
-        draftOfTarget_ = std::move(lookup);
-    }
-    /// The draft `setDraftOfTarget` answers for `target`, or null when the owner holds none.
-    const GraphDraft *draftOfTarget(const camel::graph::Graph &target) const {
-        return draftOfTarget_ ? draftOfTarget_(target) : nullptr;
-    }
-
     /// Whether this draft is the module root's: the graph the program it was decoded from is
     /// rooted at (`Program::root`). A module root keeps every nested graph it holds -- the
     /// functions the module declares, kept whether a call names them or not (`Program::holders`,
@@ -550,13 +536,6 @@ class GraphDraft : public camel::graph::Graph {
             ((static_cast<uint8_t>(behavior) << camel::runtime::kGraphFlagExitBehaviorShift) &
              camel::runtime::kGraphFlagExitBehaviorMask));
     }
-    /// Whether a cache hit left this declaration graph a placeholder without a body, and the unit
-    /// whose hit did. The mark lives on the runtime graph so every reader of the graph -- the
-    /// compiler's own body judgment, the fact layer walking a call -- sees the same "the body is
-    /// not here" fact; a fact computed over the empty declaration is not a fact about the body.
-    bool isCachedPlaceholder() const { return !cachedPlaceholderUnit_.empty(); }
-    const std::string &cachedPlaceholderUnit() const { return cachedPlaceholderUnit_; }
-    void markCachedPlaceholder(std::string unit) { cachedPlaceholderUnit_ = std::move(unit); }
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask), kept in the draft's
     /// flags beside kGraphFlagHasWritings and kGraphFlagImplBody so that it travels with the graph
     /// through encoding and decoding.
@@ -1874,17 +1853,10 @@ class GraphDraft : public camel::graph::Graph {
     GraphId outerGraphId_ = kInvalidGraphId;
     // program-holder-exempt: kept-by-another-root -- the group's program is the session's
     // (ProgramHold work_) or the pass's own; the draft is a view inside it.
-    const Program *program_ = nullptr;
-    /// The owner's answer for the draft of a graph this draft's calls name (`draftOfTarget`): the
-    /// session that made the draft supplies it, and a draft made outside one holds none.
-    std::function<const GraphDraft *(const camel::graph::Graph &)> draftOfTarget_;
+    const Program *program_         = nullptr;
     GraphId typeSpecializationRoot_ = kInvalidGraphId;
     uint8_t flags_                  = 0;
     std::string implKernelUri_;
-    /// The unit whose cache hit left this declaration graph without a body (see
-    /// `markCachedPlaceholder`): empty until a hit marks it, and never cleared, since a hit unit's
-    /// graph is never built from source in this program.
-    std::string cachedPlaceholderUnit_;
     bool nameComesFromSource_                  = true;
     uint32_t declarationFacts_                 = 0; // see declarationFacts()
     camel::core::type::FunctionType *funcType_ = nullptr;

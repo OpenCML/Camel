@@ -10,7 +10,7 @@
 
 - 效应与资源：算子记录声明的访问并上函数实参类型里的效应，沿调用求并；
 - 可能出故障：记录的 `panic`；转换按两端类型（`runtime::castMayFault`）；区域与被调里不在 `try` 内的可能故障节点；
-- 可自由安排（`core.arrangeable`）：纯、无外部效应、不出故障、已知会终止，外加"本值内不读写同一资源"（第五项按足迹判：节点自己的读与这个值里每个写者写到同一资源才受限），五项合取；
+- 可自由安排（`core.arrangeable`）：纯、无外部效应、不出故障、已知会终止，四项合取；
 - 占不占同步链位：带效应、可能出故障，或是块里点名的值。
 
 建图器、提交、遍、打印器、`tiles`、规则引擎与后端一律经事实框架查，不自己走图，也不自己再组合判定原子。起点只有算子记录（[operators.cn.md](operators.cn.md)）。
@@ -21,10 +21,7 @@
 - 存储每个上下文一个：`src/kernel/include/camel/core/context/context.h#Context::factsStore`。入口：`obtainValue`、`getValue`、`probe`（`Absent`、`Valid`、`Revalidated`、`Stale`）、`putValue`、`invalidate`、`verify`。
 - 执行计划：读者问 `src/kernel/include/camel/runtime/exec_plan.h#execPlanOf`；种类编号由 `std::exec` 经 `src/kernel/include/camel/runtime/exec_plan_store.h#setExecPlanKind` 交给内核。
 - 事实层读图经 `GraphAccess` 与视图，读算子记录经 `OperatorTable`；不调遍、不调后端。
-- 草稿的 `GraphAccess`：建图器开建时开一个不持久的事实存储（`Builder::openDraftFacts`，`src/compile/src/gir/effect_analysis.cpp`），每张草稿在构造函数里由 `holdGraph` 告知它（`src/compile/src/gir/draft_graph_builder.cpp`），`storeHolding` 先认这个存储；其 `callee` 与 `functionTarget` 由 `DraftOwners::find` 与 `funcTarget` 在一处解析（`src/compile/include/camel/compile/gir/draft_graph_builder.h`），`bodyAbsent` 经 `ProgramState::draftBodyReady` 答体未建好（顶层函数看 `BuildState::Built`，其余看 `bodyStates_`，无条目算就绪）；未建好的被调仍返目标图，闭包记修订号，建完重算；`runtime::Program` 上没有钩子，也没有字段。没有被 `holdGraph` 告知的草稿（规则侧等）仍由 `storeHolding` 从草稿自身经 `draftGraphsFor` 建存储：视图、身份与修订号来自草稿；发布图与草稿共用同一算法与同一存储。
-- 检查期间的事实：提交、变换图组的编码与编译器的检查读的事实，其名字解析走被检查的那个程序（`programOfRuntimeGraphForFacts` 先问 `GCGraphManager::programForFacts`；`ScopedFactsProgram`，`src/kernel/include/camel/core/context/context_runtime_facts.h`，`src/kernel/runtime/program.cpp`），按它持有的图回答，不按被它换掉的已发布版本回答。该解析只在检查的作用域内可见：失败或中止随作用域撤回，不发布、不改全局可见性，也不给 `runtime::Program` 加钩子或字段。编码器在建表前的一致性检查问过一次（直接调用按名字的绑定还没有表），表与函数值就位后再问一次（`src/compile/src/gir/graph_encode.cpp#reaskOrderReadings`）：操作数形状随体生成，表后 `nodeTakesNoOrder` 会把以其操作数为类型的节点跳过，所以重问的是事实 `nodeIsFreelyArrangeable`，且按运行时节点编号问每个活节点；表后的答案覆盖表前的，打印、统计与建图读同一份。
-- 记录里的 `freelyArranged` 写与验都问 `facts::graphIsFreelyArranged`（`src/kernel/facts/chain_place.cpp`），解析器与链位同一（未建好的被调答 null，即占链位）；体未建好或为命中占位时答不自由（`ProgramState::draftBodyReady` 与 `runtime::graphIsCachedPlaceholder`，经 `Builder::draftBodyAbsent`；`Builder::calleeIsFreelyArranged`，`src/compile/src/gir/effect_analysis.cpp`）：命中无体的部分按保守答，待记录把被调事实写进存储后，命中与现编同图同边。
-- 记录答得上的事实（事实层机械，记录由单元缓存写）：`GraphAccess::recordedFacts`（`camel/facts/facts.h`）由持有记录的所有者供给，回 `RecordedGraphFacts`（效应四项、`freelyArranged`、被调体的 `Arrangeable`）。命中占位（`bodyAbsent`）且有记录时：效应走 `EffectWalkT::of` 的记录四项（`RecordedEffectTerms`，`src/kernel/runtime/effect_walk_detail.h`）；`core.arrangeable` 在被调体上直接用记录的 `Arrangeable`，再照旧加调用点的声明项与第五项（`src/kernel/facts/facts.cpp` ArrangeWalk Func 分支）；链位由调用者把记录的 `freelyArranged` 作 `facts::RecordedFreeOf` 传入（`src/kernel/facts/include/camel/facts/chain_place.h`，`recordedFree`）。写侧 `facts::calleeArrangeable(const graph::Graph &body)` 算的就是 `ArrangeWalk::calleeTerms` 那一份（种类 `core.calleeArrangeable`）：与读侧同一函数、同一答案，不另立规则。无记录一律旧保守答案：效应 `unknownSummary`、可安排 `Arrangeable{}`、链位占链；记录不覆盖存储持有的体；`GraphAccess::recordedFacts` 的供给（`Builder::recordedGraphFactsOf`）归单元缓存的供给那一步。
+- 草稿的 `GraphAccess` 由 `storeHolding` 从草稿自身建起：视图、身份与修订号来自草稿，直接调用与函数值由 `src/kernel/include/camel/runtime/graph.h#calleeForFact` 与 `src/kernel/include/camel/runtime/graph.h#functionTargetForFact` 经草稿的程序解析，自调用答草稿本身；发布图与草稿共用同一算法与同一存储。
 - 守卫：`scripts/check-effect-facts.mjs`（同一语句组合两项以上判定原子又不在事实层与算子定义内即违例）；`scripts/check-arrangeable.mjs` 汇总 `core.arrangeable` 的答案。
 
 ## 3. 不变式
@@ -47,7 +44,7 @@
 
 **读记录 `Reads`** 与失效方式 `Dependence`：
 
-- `Reported`：按读过的节点、区域成员、名字与绑定、别的图、算子记录判断。节点版本由属主经 `GraphAccess` 给出；属主没给的读，以及标 `uncovered` 的读，按保守规则随图失效。节点没变而修订号变了得 `Revalidated`。名字读记下读它的图的身份：那张图换成同内容的新对象后，按身份线取存活的图重问名字，不拿已结束的对象去问。
+- `Reported`：按读过的节点、区域成员、名字与绑定、别的图、算子记录判断。节点版本由属主经 `GraphAccess` 给出；属主没给的读，以及标 `uncovered` 的读，按保守规则随图失效。节点没变而修订号变了得 `Revalidated`。
 - `Anchors`：锚点图或它能到达的图有任何变化即失效。图身份用版本线标签与修订号，不用地址（[graph-store.cn.md](graph-store.cn.md)）。
 - `CallStructure`：另加调用结构散列与被读函数的摘要版本。
 - 问过算子记录的事实，印记里含算子登记簿世代。

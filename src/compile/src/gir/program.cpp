@@ -18,8 +18,7 @@
  *    value needed while it is being built depends on itself: ModuleValueCycle.
  * 3. Link: the captures a call is still owed (linkCaptureSites, a least fixpoint; the ones the
  *    call was built with are already its `with` inputs), the call of the entry module's `main`,
- *    the region edges and the one-resource ordering (the fact layer's answers, `core.effects` and
- *    `core.arrangeable`, read over the finished bodies) and the warnings
+ *    the summaries of effects (another fixpoint) and the warnings
  *    that need them, per module.
  *
  * A library is built the same way (buildClosure without the call of an entry function) from
@@ -2650,6 +2649,7 @@ bool Builder::buildUnits(
     // A group is one unit: every member's bodies are built before the group's inferred resources
     // are published and its record is taken, so a measurement that closes over a cycle of modules
     // reads the whole cycle. A member served from its record has no bodies to publish or record.
+    builderFor(entry).effects().setBodies({});
     for (const auto &group : groups) {
         std::vector<ModuleUnit *> sourceUnits;
         for (ModuleUnit *unit : group) {
@@ -2686,6 +2686,7 @@ bool Builder::buildUnits(
             }
         }
         if (!sourceUnits.empty()) {
+            builderFor(*group.front()).effects().setBodies(group);
             // Every member's inferred resources are published before any member's record is
             // taken: a record that names another member's graph reads what that member measured.
             for (ModuleUnit *unit : sourceUnits) {
@@ -2743,20 +2744,23 @@ bool Builder::buildUnits(
         reportUnitOwnership();
     }
 
-    // A unit's region edges, one-resource ordering and declaration checks are its group's, read
-    // over the bodies of its member modules: they run here, where every body of the group has its
-    // measurement. Link only wires captures and makes the entry call.
+    // A unit's region edges, settled effects, one-resource ordering and declaration checks are
+    // its group's, read over the bodies of its member modules: they run here, where every body
+    // of the group has its measurement. Link only wires captures and makes the entry call.
     if (ok) {
         for (const auto &group : groups) {
             ModuleUnit *leader    = group.front();
             Builder &groupBuilder = builderFor(*leader);
             UnitContext groupContext(groupBuilder, *leader);
+            EffectAnalysis &groupEffects = groupBuilder.effects();
+            groupEffects.setBodies(group);
+            groupEffects.withHost(groupBuilder);
             groupBuilder.layRegionWriteEdges(group);
+            groupEffects.withHost(groupBuilder).settleEffects();
             groupBuilder.orderEffectsOnOneResource(group);
             for (ModuleUnit *unit : group) {
-                // The unit's graphs answer for it through the fact layer once its bodies are
-                // finished: every later group reads the same facts, and this one records the
-                // footprints the record and the callers read.
+                // The unit's graphs answer for it once its effects have settled: every later
+                // group reads the summary, and this one takes it where the bodies were built.
                 Builder &unitBuilder = builderFor(*unit);
                 GuardScope guardScope(unitBuilder);
                 TagScope tagScope(unitBuilder);

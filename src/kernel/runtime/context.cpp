@@ -530,7 +530,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
     // which program that is (`programOf`, by identity, not by a representation or an address). The
     // graph space's store cannot answer this itself -- a graph does not know its program -- and a
     // fact that walks calls (`arrangeable`) reads it here.
-    camel::facts::GraphAccess frozenAccess =
+    ctx->factsStore_ = camel::facts::Store::create(
         camel::facts::frozenGraphs(
             [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
                 -> const camel::graph::Graph * {
@@ -601,12 +601,8 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             // The generation of those answers: a program version that becomes readable can bind a
             // name to another graph version (a commit), and a closure a fact walked under the
             // older bindings is walked again.
-            []() { return camel::runtime::environmentTableEpoch(); });
-    // A higher-order operator's function slot is answered through the access's function-target
-    // hook by the same lookup the resource analysis reads; the compiler's draft store installs
-    // the identical lookup, so a slot's clause and body are one answer from either owner.
-    frozenAccess.functionSlotClause = camel::runtime::functionSlotClauseLookup(frozenAccess);
-    ctx->factsStore_                = camel::facts::Store::create(std::move(frozenAccess), true);
+            []() { return camel::runtime::environmentTableEpoch(); }),
+        true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());
     // Registered under this context's address, so a second context beside this one (a language
     // server, a tool's second context, the Python binding) adds its roots instead of replacing

@@ -3018,6 +3018,7 @@ bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
         if (effect.setExit) {
             effect.graph->setExitType(effect.exitType);
         }
+        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
         // The context's program settled where each callee's result comes from and what it
         // allocates before its bodies were built; a caller here reads the same facts from the
         // body it takes, before any of its own bodies are built.
@@ -7626,7 +7627,8 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             continue;
         }
         effect.signature = type->closed()->toString();
-        effect.freelyArranged = calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
+        effect.freelyArranged =
+            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
         const camel::compile::cache::UnitGraphEffect &recorded = record.effects[i];
         if (recorded.localId != effect.localId ||
             recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
@@ -8193,7 +8195,11 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         if (effect.setExit) {
                             effect.graph->setExitType(effect.exitType);
                         }
-                        // Where the callee's result comes from and what it allocates:
+                        // The hit's bodies will not build the declarations they came from, so the
+                        // caller's question about a freely arranged callee is answered from the
+                        // record before any caller body is built.
+                        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
+                        // Likewise where the callee's result comes from and what it allocates:
                         // its body is not here yet, and a caller reading its result as fresh
                         // would drop a write through it.
                         effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
@@ -8327,7 +8333,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
         camel::compile::cache::UnitGraphEffect fact;
         fact.localId        = static_cast<std::uint32_t>(i);
-        fact.freelyArranged = calleeIsFreelyArranged(declaredGraphs[i].get());
+        fact.freelyArranged = effects().calleeIsFreelyArranged(declaredGraphs[i].get());
         arrangementFacts.push_back(std::move(fact));
     }
     info.arrangementFingerprint = arrangementFingerprintOf(arrangementFacts);
@@ -8476,7 +8482,8 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             effect.exitType        = postExit;
         }
         effect.signature = type->closed()->toString();
-        effect.freelyArranged = calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(bodyGraph));
+        effect.freelyArranged =
+            this->effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(bodyGraph));
         // The facts of the body a declaration does not carry: where its return value comes from
         // and what it allocates (docs/design/evaluation/resources.cn.md 6), and whether it reaches
         // an atomic region. The body's footprint and the one reach walk are their source; a caller

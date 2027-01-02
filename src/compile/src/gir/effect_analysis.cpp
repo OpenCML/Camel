@@ -28,17 +28,13 @@
 #include "camel/core/type/other.h"
 #include "camel/core/type/text.h"
 #include "camel/execute/entry_args.h"
-#include "camel/facts/chain_place.h"
-#include "camel/facts/facts.h"
 #include "camel/graph/draft_view.h"
 #include "camel/graph/graph_placement.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control.h"
-#include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/resources.h"
-#include "camel/utils/phase_timer.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
@@ -69,7 +65,9 @@ namespace sem = camel::core::sem;
 namespace camel::compile::gir {
 
 Builder::EffectAnalysis::EffectAnalysis(ProgramState &program)
-    : bodyFactsGraphs_(program.bodyFactsGraphs_), unitFootprints_(program.unitFootprints_),
+    : effectfulGraphs_(program.effectfulGraphs_),
+      freelyArrangedGraphs_(program.freelyArrangedGraphs_),
+      bodyFactsGraphs_(program.bodyFactsGraphs_), unitFootprints_(program.unitFootprints_),
       unitGroupOf_(program.unitGroupOf_) {}
 
 namespace {
@@ -803,14 +801,21 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         if (!draft.alive(*only) || !walkNode(*only)) {
             return std::nullopt;
         }
-        // A call to a cached graph with no recorded or measured summary touches every resource:
-        // the call site reads it as a write of everything, never as pure.
+        // A call to a cached graph with no recorded or measured summary -- an instance or
+        // subgraph of a hit unit, or a placeholder the record left without facts -- touches every
+        // resource: the call site reads it as a write of everything, never as pure.
         if (host_ != nullptr && nodeKindOf(draft.ref(*only)) == runtime::GCNodeKind::Func) {
             const compile_graph_ptr_t callee = graph->funcTarget(draft.ref(*only));
-            if (cachedGraphWithoutSummary(callee.get())) {
-                walk.reach.anyResource = sem::uniteAccess(
-                    walk.reach.anyResource.value_or(sem::AccessMode::Read),
-                    sem::AccessMode::Write);
+            if (callee != nullptr && !bodyFactsGraphs_.contains(callee.get()) &&
+                !effectfulGraphs_.contains(callee.get())) {
+                const bool placeholder =
+                    host_->graphBodyPlace(callee.get()) == runtime::GraphBodyPlace::Record;
+                const ModuleUnit *owner = host_->ownerUnitOfGraph(callee.get());
+                if (placeholder || (owner != nullptr && owner->servedFromCache)) {
+                    walk.reach.anyResource = sem::uniteAccess(
+                        walk.reach.anyResource.value_or(sem::AccessMode::Read),
+                        sem::AccessMode::Write);
+                }
             }
         }
     }
@@ -1188,6 +1193,15 @@ bool Builder::EffectAnalysis::recordResourceConflict(
     return true;
 }
 
+void Builder::EffectAnalysis::setBodies(const std::vector<ModuleUnit *> &group) {
+    bodies_.clear();
+    for (const ModuleUnit *unit : group) {
+        for (const compile_graph_ptr_t &graph : unit->builtBodies) {
+            bodies_.push_back(graph.get());
+        }
+    }
+}
+
 void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
     // fixpoint covers the callees of this unit and of earlier units, recursively. A body that
@@ -1306,48 +1320,268 @@ void Builder::EffectAnalysis::recordUnitFootprints(ModuleUnit &unit) {
         unitFootprints_[graph.get()] = runtime::footprintOf(owner, graph->view());
     }
 }
-/// A cached graph whose summary the compiler does not hold: an instance or subgraph of a hit
-/// unit, or a placeholder the record left without facts. Its call is read as touching every
-/// resource -- a write of all -- never as pure: no summary is not evidence of no effect. Both
-/// readers of the callee ask this one question, and each ask is counted: a record names every
-/// fact for every graph it carries, so a hit program is expected to ask none, and a count is a
-/// gap in the record to report.
-bool Builder::EffectAnalysis::cachedGraphWithoutSummary(DraftGraphBuilder *callee) {
-    if (callee == nullptr || host_ == nullptr || bodyFactsGraphs_.contains(callee)) {
+
+bool Builder::EffectAnalysis::graphIsEffectful(DraftGraphBuilder *graph) {
+    const auto found = neededNodes_.find(graph);
+    if (found == neededNodes_.end() || found->second.empty()) {
         return false;
     }
-    const bool placeholder  = host_->graphBodyPlace(callee) == runtime::GraphBodyPlace::Record;
-    const ModuleUnit *owner = host_->ownerUnitOfGraph(callee);
-    if (!placeholder && (owner == nullptr || !owner->servedFromCache)) {
-        return false;
+    const auto &draft = graph->transaction().graph();
+    for (draft_node_ref_t id : found->second) {
+        if (draft.alive(id) && isEffectNode(graph, draft.ref(id))) {
+            return true;
+        }
     }
-    camel::utils::phase::count("cache.hit.no-summary", 1);
-    return true;
+    return false;
 }
-bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const {
-    const runtime::ResourceOwner owner = const_cast<Builder *>(this)->resourceOwner();
+
+void Builder::EffectAnalysis::settleEffects() {
+    // Whether a call is an effect depends on its callee's body, which may be written later,
+    // in another module, or be the caller itself: the set of effectful graphs is the least
+    // fixpoint over the bodies, and only then are the warnings issued, per module, in the order
+    // its bodies were built. A body's needed nodes and its effect nodes are asked again until no
+    // body joins the set; a callee that becomes effectful is seen at the next round.
+    neededNodes_.clear();
+    // The effectful set is the program's published fact: what earlier groups settled stays, and
+    // this group's answers are computed again from its own bodies against it.
+    for (DraftGraphBuilder *graph : bodies_) {
+        effectfulGraphs_.erase(graph);
+    }
+    for (DraftGraphBuilder *graph : bodies_) {
+        neededNodesOf(graph);
+    }
+    // The program root is not a unit body: its needed nodes are computed when the root is reported,
+    // after the link has filled it.
+    for (;;) {
+        bool grew = false;
+        for (DraftGraphBuilder *graph : bodies_) {
+            if (effectfulGraphs_.contains(graph) || !graphIsEffectful(graph)) {
+                continue;
+            }
+            effectfulGraphs_.insert(graph);
+            grew = true;
+        }
+        if (!grew) {
+            break;
+        }
+    }
+}
+
+bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) {
+    const runtime::ResourceOwner owner = host_->resourceOwner();
+    // What a call touches is in the resources of the value's type, not in a flag on it: `sync` is
+    // a property of a body block, not of a type (design principles 3.3, effects plan 5). A clause
+    // that names a resource means the call touches it, `pure` means it writes nothing (what it
+    // reads is a dependency, so a `pure` value still answers "not an effect" here).
+    // A `var` parameter is not an effect of the call (design principles 3.1 and 3.5):
+    // what it writes is a value passed in and handed back, written into the caller's
+    // cell where the call stands, so the shape of a signature says nothing about anything outside
+    // the program. An assignment is that shape as well -- its first parameter is a `var` cell --
+    // and it is declared state-only for the same reason (builtin_semantics.cpp).
+    const auto clauseSaysEffect = [](const FunctionType *func) {
+        return func->resources().mode == sem::ResourceSignature::Mode::Concrete &&
+               !func->resources().pure();
+    };
+    const auto calleeOf = [&](node_handle_t func) { return graph->funcTarget(func); };
+    // Which reader a node's effect is asked by is the table's `effect` column and which region
+    // owners are involved is its `ownedRegions` column (design principles 3.3): an operator's
+    // clause, the graph a direct call names, the value a call runs, a loop's regions, the arms a
+    // branch chooses from, an each's space. The two columns answer for the kind, and no switch of
+    // kinds reads them.
+    const runtime::KindFacts facts = runtime::kindFactsOf(nodeKindOf(node));
+    switch (facts.effect) {
+    case runtime::EffectContribution::Operator: {
+        const oper_idx_ptr_t *op = graph->operTarget(node);
+        // A call a pass wrote by URI alone records no declaration: the question "does this node
+        // carry an effect" is answered "no" for it here, as it is for the other kind with no
+        // clause to read.
+        if (op == nullptr) {
+            return false;
+        }
+        // A higher-order operator's accesses are the function operand's (design principles 3.3):
+        // the same reading the Call case below makes of a value's type, at the
+        // operand the declaration names. A value that is not there, or a type that writes no
+        // clause, keeps the answer the table gives -- a `map` over a pure function is not an
+        // effect, and one over a function that prints is.
+        const auto &table = camel::core::OperatorTable::instance();
+        const auto id     = table.lookup((*op)->uri());
+        if (id.has_value()) {
+            if (const auto *facts = table.semantics(*id);
+                facts != nullptr && facts->resources && !facts->resources->functionSlots.empty()) {
+                // The clause at the operand the declaration names, read through the builder's one
+                // lookup (`functionValueAt`): the same lookup, and the same function, the Call case
+                // below makes for a call's value. What the operator declares for itself is the
+                // other half of this node's effect, and the two are united (design principles
+                // 3.3): a `map` over a pure function is not an effect unless the operator itself
+                // reaches outside the program.
+                bool allKnown  = true;
+                bool anyEffect = sem::declaresOutside(*facts->resources);
+                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
+                    const auto at = runtime::functionValueAt(
+                        owner,
+                        graph->transaction().graph(),
+                        nodeIdOf(node),
+                        slot);
+                    if (!at.has_value() || !at->site.clause.has_value()) {
+                        allKnown = false;
+                        break;
+                    }
+                    anyEffect = anyEffect || !at->site.clause->pure();
+                }
+                if (allKnown) {
+                    return anyEffect;
+                }
+            }
+        }
+        // The record's answer: `Effectful` is the one that reaches outside the program, and an
+        // operator nobody stated a clause for is read as one that reads and writes every resource
+        // (design principles 3.3).
+        const camel::core::sem::Effect effect = table.effectOf((*op)->uri());
+        return effect == camel::core::sem::Effect::Effectful ||
+               effect == camel::core::sem::Effect::Undeclared;
+    }
+    case runtime::EffectContribution::Callee: {
+        // A call of a function this compiler has a body for is judged by that body first
+        // (effectfulGraphs_); its signature is the summary of the same body, so a clause that
+        // names a resource says the same thing. A signature with no clause is one the measuring
+        // walk could not write down, which is not evidence of an effect.
+        const auto callee = calleeOf(node);
+        if (callee == nullptr) {
+            return false;
+        }
+        if (effectfulGraphs_.contains(callee.get())) {
+            return true;
+        }
+        // A cached graph with no recorded or measured summary -- an instance or subgraph of a
+        // hit unit, or a placeholder the record left without facts -- is read as touching every
+        // resource, not as pure: no summary is not evidence of no effect.
+        const auto cachedWithoutSummary = [&](DraftGraphBuilder *candidate) {
+            if (candidate == nullptr || host_ == nullptr || bodyFactsGraphs_.contains(candidate) ||
+                effectfulGraphs_.contains(candidate)) {
+                return false;
+            }
+            const bool placeholder =
+                host_->graphBodyPlace(candidate) == runtime::GraphBodyPlace::Record;
+            const ModuleUnit *owner = host_->ownerUnitOfGraph(candidate);
+            return placeholder || (owner != nullptr && owner->servedFromCache);
+        };
+        if (cachedWithoutSummary(callee.get())) {
+            return true;
+        }
+        const FunctionType *type = callee->funcType();
+        return type != nullptr && clauseSaysEffect(type);
+    }
+    case runtime::EffectContribution::Call: {
+        // A call through a function value: the value's type is all there is to read at this call,
+        // and one that writes no clause promises nothing -- what it reaches is fixed by the
+        // instantiation, which may write a cell or print -- so it is read conservatively. Only a
+        // type that promises no write says the call is not an effect. The clause comes from
+        // the builder's one lookup (`functionValueAt`), the same reading the ordering and the
+        // runtime's footprint make of the same value.
+        const auto at = runtime::functionValueAt(
+            owner,
+            graph->transaction().graph(),
+            nodeIdOf(node),
+            camel::core::sem::ResourceBinding{.kind = sem::ResourceBinding::Kind::With});
+        if (!at.has_value()) {
+            return false; // no value at `with` 0, or a value that is not a function
+        }
+        if (!at->site.clause.has_value()) {
+            return true; // no clause written: the conservative answer, an effect
+        }
+        return !at->site.clause->pure();
+    }
+    case runtime::EffectContribution::Loop: {
+        // A repetition whose value is a stream is a recipe (
+        // docs/reference/streams.cn.md, 8): meeting it runs no round. Its space's pull and its
+        // body's writes belong to the consumer that runs it, so the recipe itself is not an effect
+        // of the region it is written in.
+        if (valueTypeOf(nodeTypeOf(node))->code() == TypeCode::Stream) {
+            return false;
+        }
+        // A loop whose space is a stream pulls it: the pull is the loop's own effect, beside what
+        // its condition and body write.
+        if (iterableStreamTouchesResource(node)) {
+            return true;
+        }
+        // Each round runs the condition, the filter and the body: the regions the kind table says
+        // a loop owns (`regionsOwnedBy`), which is the reading a reader of that table takes.
+        const auto &draft = graph->transaction().graph();
+        for (const uint32_t region : graph::regionsOwnedBy(draft.view(), nodeIdOf(node))) {
+            for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+                if (draft.alive(id) && draft.regionWithin(draft.nodeRegion(id), region) &&
+                    isEffectNode(graph, draft.ref(id))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    case runtime::EffectContribution::None:
+        // A kind that adds no effect of its own: the question is what it owns. A direct call is
+        // above (`Callee`); here are a branch's arms and an each's space, and the kinds that own
+        // nothing (a merge, a gate, a value, a binding, a dead node) answer false.
+        break;
+    }
+    if (facts.ownedRegions == runtime::OwnedRegions::Arms) {
+        // The branch is an effect when what an arm gives depends on one inside the arm.
+        const auto &draft = graph->transaction().graph();
+        // The arms' values are the `ArmResults` port group; the arms' regions are the regions the
+        // kind table says a branch owns, in the arms' order.
+        const graph::GraphView &view = draft.view();
+        const draft_node_ref_t join  = nodeIdOf(node);
+        const std::span<const runtime::gc_node_ref_t> armValues =
+            graph::portsOf(view, join, graph::PortGroupId::ArmResults);
+        const std::vector<uint32_t> arms = graph::regionsOwnedBy(view, join);
+        const auto inArms                = [&](draft_node_ref_t id) {
+            const uint32_t region = draft.nodeRegion(id);
+            return region != 0 && std::ranges::any_of(arms, [&](uint32_t arm) {
+                       return draft.regionWithin(region, arm);
+                   });
+        };
+        std::unordered_set<draft_node_ref_t> seen;
+        std::vector<draft_node_ref_t> work(armValues.begin(), armValues.end());
+        while (!work.empty()) {
+            const draft_node_ref_t id = work.back();
+            work.pop_back();
+            if (!inArms(id) || !seen.insert(id).second) {
+                continue;
+            }
+            if (isEffectNode(graph, draft.ref(id))) {
+                return true;
+            }
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
+                work.insert(work.end(), inputs.begin(), inputs.end());
+            }
+            // A sync edge carries "used" (docs/design/evaluation/evaluation.cn.md 2).
+            work.insert(work.end(), draft.syncInputsOf(id).begin(), draft.syncInputsOf(id).end());
+        }
+        return false;
+    }
+    if (facts.ownedRegions == runtime::OwnedRegions::BodyAndCondition) {
+        // `each` is a consumer: its space is a stream, and pulling it is the node's own effect.
+        // (A loop owns the same two regions and is answered above, by its own `effect`.)
+        return iterableStreamTouchesResource(node);
+    }
+    return false;
+}
+
+bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) {
+    const runtime::ResourceOwner owner = host_->resourceOwner();
     // A module's top level is refused for a **write**, not for having an effect (design principles
     // 14.1 and 10.1). The two are not the same question: an operator declared not pure for the
     // ordering it takes -- `state::get` is the one that matters -- has an effect and writes
     // nothing, and a box the module declares for its own functions is a value, not a statement to
-    // move into a function. So the answer is the kernel's own "is this a write a region owes" read
-    // over the node's footprint (`runtime::footprintOwesWrite`): a write of a resource that reaches
-    // outside the program or of a `Handle`, and neither a read nor the allocation of a fresh
-    // resource -- allocation is a graph fact beside the accesses, not an access in the signature
-    // (`resource_semantics.h`, `ResourceSignature`), so `state::ref` passes as the shape of the
-    // rule and not as an exception to it. A call asks the same write question of the signature it
-    // runs: a callee that only reads an ambient resource -- a pass reading the graph it is told
-    // about, for one -- is a value the top level may build, although the wider effect question
-    // (`isEffectNode`) answers that it has an effect. The effect orders the call; a write is what
-    // the top level cannot run at load. A loop or a branch keeps the wider answer.
-    const auto writeOwedByFootprint = [&](node_handle_t at) {
-        camel::facts::Store *store = camel::facts::storeHolding(graph->transaction().graph());
-        if (store == nullptr) {
-            return true; // no facts to read: a write is the conservative answer at load
-        }
-        return runtime::footprintOwesWrite(
-            runtime::footprintOfNode(owner, graph->transaction().graph(), nodeIdOf(at)));
-    };
+    // move into a function. So the answer for an operator is the kernel's own "is this a write a
+    // region owes" (`sem::writesForTheRegion`, resource_semantics.h): a write of a resource that
+    // reaches outside the program or of a `Handle`, and neither a read nor the allocation of a
+    // fresh resource -- allocation is a graph fact beside the accesses, not an access in the
+    // signature (resource_semantics.h, `ResourceSignature`), so `state::ref` passes as the shape
+    // of the rule and not as an exception to it. A call asks the same write question of the
+    // signature it runs: a callee that only reads an ambient resource -- a pass reading the graph
+    // it is told about, for one -- is a value the top level may build, although the wider effect
+    // question (`isEffectNode`) answers that it has an effect. The effect orders the call; a write
+    // is what the top level cannot run at load. A loop or a branch keeps the wider answer.
     const runtime::GCNodeKind kind = nodeKindOf(node);
     if (kind == runtime::GCNodeKind::Func) {
         const compile_graph_ptr_t callee = graph->funcTarget(node);
@@ -1356,7 +1590,7 @@ bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) 
         }
         const FunctionType *type = callee->funcType();
         if (type != nullptr && type->resources().mode == sem::ResourceSignature::Mode::Concrete) {
-            return writeOwedByFootprint(node);
+            return sem::writesForTheRegion(type->resources());
         }
         // A signature the builder could not write down is not evidence of a read-only body.
         return isEffectNode(graph, node);
@@ -1378,8 +1612,231 @@ bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) 
     if (kind != runtime::GCNodeKind::Oper) {
         return isEffectNode(graph, node);
     }
-    return writeOwedByFootprint(node);
+    const oper_idx_ptr_t *op = graph->operTarget(node);
+    // A node a pass wrote by URI alone records no declaration; it writes nothing this build can
+    // name, which is the same answer the effect summary gives it.
+    if (op == nullptr) {
+        return false;
+    }
+    const auto &table = camel::core::OperatorTable::instance();
+    const auto id     = table.lookup((*op)->uri());
+    if (id.has_value()) {
+        if (const auto *facts = table.semantics(*id); facts != nullptr) {
+            // A higher-order operator reaches whatever the value it is handed reaches: the clause
+            // at the operand the declaration names, read through the builder's one lookup
+            // (`functionValueAt`), the same reading the effect summary makes of the same value.
+            // What the operator declares for itself is the other half, and a write on either side
+            // is a write.
+            if (facts->resources && !facts->resources->functionSlots.empty()) {
+                bool anyWrites = facts->writesForTheRegion();
+                for (const sem::ResourceBinding &slot : facts->resources->functionSlots) {
+                    const auto at = runtime::functionValueAt(
+                        owner,
+                        graph->transaction().graph(),
+                        nodeIdOf(node),
+                        slot);
+                    if (!at.has_value() || !at->site.clause.has_value()) {
+                        // A value that writes no clause promises nothing: the conservative answer
+                        // is a write, as it is for the effect summary.
+                        return true;
+                    }
+                    anyWrites = anyWrites || sem::writesForTheRegion(*at->site.clause);
+                }
+                return anyWrites;
+            }
+            return facts->writesForTheRegion();
+        }
+    }
+    // An operator nobody declared is read as reading and writing every resource (design principles
+    // 3.3).
+    const camel::core::sem::Effect effect = table.effectOf((*op)->uri());
+    return effect == camel::core::sem::Effect::Effectful ||
+           effect == camel::core::sem::Effect::Undeclared;
 }
+
+namespace {
+
+/// The reader the shared chain walk (`camel/graph/graph_placement.h`, `ChainStatementWalk`) reads
+/// this compiler's bodies through. The callee of a direct call is the body the builder recorded for
+/// it (`DraftGraphBuilder::funcTarget`); the memo and the recursion set are the effect analysis's
+/// own (`freelyArrangedGraphs_`, `freelyArrangedActive_`), the facts the `freelyArranged` cache
+/// reads and writes; "the declaration names an effect" is the analysis's Func answer
+/// (`effectfulGraphs_` and the signature's clause); and "finished" is `Builder::BodyState::Built`,
+/// handed in as a callback because the analysis, not this reader, may name that state.
+struct CompilerChainReader {
+    using Body = DraftGraphBuilder *;
+    using Node = node_handle_t;
+
+    std::unordered_map<DraftGraphBuilder *, bool> *freelyArranged = nullptr;
+    std::unordered_set<DraftGraphBuilder *> *active               = nullptr;
+    const std::unordered_set<DraftGraphBuilder *> *effectful      = nullptr;
+    std::function<bool(Body)> isBuilt;
+
+    Body calleeOf(Body body, Node node) const { return body->funcTarget(node).get(); }
+    bool calleeIsReady(Body callee) const { return isBuilt(callee); }
+    bool calleeDeclaresEffect(Body callee) const {
+        const bool effectfulKnown = effectful->contains(callee);
+        const FunctionType *type  = callee->funcType();
+        const bool concreteNonPure =
+            type != nullptr && type->resources().mode == sem::ResourceSignature::Mode::Concrete &&
+            !type->resources().pure();
+        if (effectfulKnown) {
+            return true;
+        }
+        return concreteNonPure;
+    }
+    std::optional<bool> freelyArrangedOf(Body callee) const {
+        const auto known = freelyArranged->find(callee);
+        return known != freelyArranged->end() ? std::optional<bool>(known->second) : std::nullopt;
+    }
+    void setFreelyArranged(Body callee, bool free) const { (*freelyArranged)[callee] = free; }
+    bool enterActive(Body callee) const { return active->insert(callee).second; }
+    void leaveActive(Body callee) const { active->erase(callee); }
+    std::vector<Node> bodyNodes(Body body) const {
+        const auto &draft = body->transaction().graph();
+        std::vector<Node> nodes;
+        nodes.reserve(draft.nodeSlotCount());
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (draft.alive(id)) {
+                nodes.push_back(draft.ref(id));
+            }
+        }
+        return nodes;
+    }
+    runtime::GCNodeKind kindOf(Body, Node node) const { return nodeKindOf(node); }
+    bool operatorIsChain(Body body, Node node) const {
+        return runtime::isChainStatement(body->transaction().graph(), nodeIdOf(node));
+    }
+};
+
+} // namespace
+
+bool Builder::EffectAnalysis::callIsChainStatement(
+    DraftGraphBuilder *currentGraph, node_handle_t node) {
+    // What a `sync` block's chain carries is decided by what a call runs (design principles 3.4:
+    // "调用按被调函数推出的事实判：函数体含可能出故障的计算、或函数是递归的（递归可能超过深度上限）
+    // 就算可能出故障"). Everything but a direct call is asked of the node itself by the kernel's
+    // kind-and-graph reading: an operator that is not pure, a cast that may fail, a call through a
+    // function value, a branch or a loop that carries a region.
+    if (!nodeIsKind(node, runtime::GCNodeKind::Func)) {
+        return runtime::isChainStatement(*nodeDraftOf(node), nodeIdOf(node));
+    }
+    // A direct call: the shared walk reads the callee the builder recorded and the rules that
+    // apply to it (declaration, body, recursion, unfinished body), with this analysis's memo and
+    // recursion set. The declaration is the whole truth a call site reads (design principles 3.3):
+    // a clause that names a resource, or a `var` parameter, says that a call of this reaches
+    // something which is not the graph -- and the body may well touch nothing, which is the
+    // promise the clause makes to its callers. `test/cases/effects/declared.cml` is that shape:
+    // `consume` writes the handle its clause names and its body only returns 0.
+    CompilerChainReader reader;
+    reader.freelyArranged = &freelyArrangedGraphs_;
+    reader.active         = &freelyArrangedActive_;
+    reader.effectful      = &effectfulGraphs_;
+    reader.isBuilt        = [this](DraftGraphBuilder *graph) {
+        const auto state = host_->bodyStates_.find(graph);
+        return state != host_->bodyStates_.end() && state->second == BodyState::Built;
+    };
+    runtime::ChainStatementWalk<CompilerChainReader> walk(reader);
+    return walk.directCallCarriesChain(currentGraph, node);
+}
+
+bool Builder::EffectAnalysis::calleeIsFreelyArranged(DraftGraphBuilder *callee) {
+    // The entry the `freelyArranged` fact cache asks (`builder_cache.cpp`): the same reader and the
+    // same walk `callIsChainStatement` uses, over this analysis's memo and recursion set. A body
+    // that is not finished holds code this walk cannot see yet, so nothing is claimed about it
+    // (this is the recursive call, seen from inside the body it calls). A body the walk reaches a
+    // second time is one that reaches itself: that is a recursion, which may go deeper than the
+    // depth limit, so it is a call that may fault (design principles 3.4). Neither answer is
+    // memoized -- the first is about a body that is not finished, and the second is about this walk
+    // and not about the graph it names.
+    CompilerChainReader reader;
+    reader.freelyArranged = &freelyArrangedGraphs_;
+    reader.active         = &freelyArrangedActive_;
+    reader.effectful      = &effectfulGraphs_;
+    reader.isBuilt        = [this](DraftGraphBuilder *graph) {
+        const auto state = host_->bodyStates_.find(graph);
+        return state != host_->bodyStates_.end() && state->second == BodyState::Built;
+    };
+    runtime::ChainStatementWalk<CompilerChainReader> walk(reader);
+    return walk.calleeIsFreelyArranged(callee);
+}
+
+bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) {
+    const runtime::gc_node_ref_t id = nodeIdOf(node);
+    if (const auto known = regionWrites_.find(id); known != regionWrites_.end()) {
+        return known->second;
+    }
+    // The answer is the node's *effect as it is declared or inferred*, never the operator's name
+    // (an operator, a call, a branch and a loop alike), and it is
+    // asked through the node's effect contribution, because the three contributions answer it from
+    // different places. Read once per node: the tables do not change while a body is laid out.
+    const auto answer = [&](bool writes) {
+        regionWrites_.emplace(id, writes);
+        return writes;
+    };
+    switch (runtime::kindFactsOf(nodeKindOf(node)).effect) {
+    case runtime::EffectContribution::Operator: {
+        // The operator's declaration, which is the effect inference for an operator: what its
+        // access list itemizes, and the conservative reading for one that declares an effect and
+        // itemizes nothing (`OperatorSemantics::writesForTheRegion`, and the same call the
+        // withdrawn region roots made -- reading it from the *body's promise* instead would answer
+        // the wrong question: `nodeReachOf(graph, id)` places an access only when the written value
+        // is one of the body's own ports, so a write to a box the body computed would be missed,
+        // and `set` on an array element is exactly that).
+        const oper_idx_ptr_t *op = graph->operTarget(node);
+        // A call a pass wrote by URI alone names no declaration here, and what writes for a region
+        // is read off the declaration: nothing is claimed for that node.
+        const auto &table = camel::core::OperatorTable::instance();
+        return answer(op != nullptr && table.writesForTheRegion((*op)->uri()));
+    }
+    case runtime::EffectContribution::Callee:
+    case runtime::EffectContribution::Call: {
+        // A call is answered by the **signature of the function it calls** -- the clause it wrote,
+        // or, when it wrote none, the set its body was measured to reach (design principles 3.3).
+        // The *body's footprint* would answer a different question: `runtime::footprintOf`
+        // places an access only when the written value is one of this body's own ports, so a call
+        // that writes a box this body computed reads as writing nothing -- `state::set(c, 7)` on a
+        // `let c = state::ref(0)` is exactly that (`test/cases/compile/ref/refwrite_shapes.cml`).
+        const runtime::GraphTransaction &transaction = graph->transaction();
+        const auto &draft                            = transaction.graph();
+        compile_graph_ptr_t callee;
+        if (graph->hasFuncTarget(draft.ref(id))) {
+            callee = graph->funcTarget(draft.ref(id));
+        }
+        if (callee != nullptr && callee->funcType() != nullptr) {
+            const auto &declared = callee->funcType()->resources();
+            if (declared.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
+                return answer(camel::core::sem::writesForTheRegion(declared));
+            }
+            // A signature that is not concrete -- no clause at all, or one a type parameter leaves
+            // open -- is read conservatively, and *only* from the declaration: the set the callee's
+            // body reaches is the link step's answer and is
+            // not there yet for a module that has not been built, so reading it here made the same
+            // program lay different graphs depending on the order the modules loaded
+            // (`perf_fib_smoke`: the summary line `...->format<...>->println` printed or did not,
+            // and the 20 rounds and the summary were 21 lines in one run and 20 in the next).
+            // Design principles 3.3 puts the conservative reading first, and it is deterministic.
+            return answer(true);
+        }
+        const auto reach = nodeReachOf(graph, id);
+        // A call whose callee this builder never registered is a node a **rewrite** made; the
+        // footprint of the body it stands in cannot place its accesses (they are the callee's), so
+        // the conservative reading is taken rather than "writes nothing" (design principles 3.3:
+        // an operator nobody declared is read conservatively). A module's body-less kernel is this
+        // shape, and `state::set` on a box is a write of a handle -- a write of the region it is
+        // written in (`test/cases/compile/ref/refwrite_shapes.cml`, line 53).
+        return answer(true);
+    }
+    case runtime::EffectContribution::None:
+    case runtime::EffectContribution::Loop:
+        // A branch, a loop and an EACH are writes of the region they are written in when the region
+        // *they own* writes. That is not a fact about this node's own operands, so it is settled
+        // over the region table once the whole body has been collected (`layRegionWriteEdges`),
+        // not here.
+        return answer(false);
+    }
+}
+
 bool Builder::EffectAnalysis::graphReachesAtomic(const compile_graph_ptr_t &graph) const {
     std::unordered_set<const DraftGraphBuilder *> visited;
     std::function<bool(const compile_graph_ptr_t &)> walk;
@@ -1623,140 +2080,20 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
 // The walk is defined here and nowhere else. These forwarders keep the call sites that ask a
 // builder; each sets the unit builder whose records and helpers the query reads.
 
-// ---- the builder's effect queries: the fact layer's answers -------------------------------------
-// The walks are the facts layer's (`core.effects`, `core.nodeEffects`, the arrangeable and
-// chain-place facts, and the footprint); the builder reads them through the store its drafts are
-// held in (`openDraftFacts`) and resolves a direct call through the drafts' owners. Nothing is
-// walked or cached beside the store.
-
 bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
-    camel::facts::Store *store = camel::facts::storeHolding(graph->transaction().graph());
-    if (store == nullptr) {
-        return true; // no facts to read: an effect is the conservative answer
-    }
-    const camel::graph::Graph &draft = graph->transaction().graph();
-    // The summary answers for what reaches outside the program and what writes a variable or an
-    // object. A node also takes a place in the order for the accesses that are neither: a write of
-    // a handle or of a captured box, a read a clause names, the accesses of the regions a branch,
-    // a loop or an each runs. The footprint is the one fact that names all of them, and the order
-    // walk admits a node the two of them place.
-    if (!camel::runtime::fact::nodeEffects(*store, draft, nodeIdOf(node)).pure()) {
-        return true;
-    }
-    const runtime::RegionFootprint footprint = runtime::footprintOfNode(
-        const_cast<Builder *>(this)->resourceOwner(),
-        draft,
-        nodeIdOf(node));
-    return footprint.external || footprint.unknown || footprint.writes ||
-           !footprint.accesses.empty();
+    return effects().withHost(*this).isEffectNode(graph, node);
+}
+
+bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const {
+    return effects().withHost(*this).writesOutsideAtLoad(graph, node);
 }
 
 bool Builder::callIsChainStatement(node_handle_t node) {
-    const camel::graph::Graph &draft = *nodeDraftOf(node);
-    const camel::facts::ChainCalleeOf callee =
-        [this](const camel::graph::Graph &body, camel::graph::NodeRef ref) {
-            return draftCalleeReadyFor(body, static_cast<uint32_t>(ref));
-        };
-    return camel::facts::isChainStatement(
-        draft,
-        static_cast<camel::graph::NodeRef>(nodeIdOf(node)),
-        callee);
+    return effects().withHost(*this).callIsChainStatement(currGraph_.get(), node);
 }
 
 bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) const {
-    // The answer is the node's footprint, read with the kernel's "is this a write a region owes"
-    // (`runtime::footprintOwesWrite`): an operator's declaration and the values it runs, and a
-    // call's signature and body. A branch, a loop and an each are writes of the region they are
-    // written in when the region *they own* writes; that is settled over the region's roots once
-    // the whole body has been collected (`layRegionWriteEdges`), not here.
-    switch (runtime::kindFactsOf(nodeKindOf(node)).effect) {
-    case runtime::EffectContribution::Operator:
-    case runtime::EffectContribution::Callee:
-    case runtime::EffectContribution::Call: {
-        camel::facts::Store *store = camel::facts::storeHolding(graph->transaction().graph());
-        if (store == nullptr) {
-            return true; // no facts to read: a write is the conservative answer
-        }
-        return runtime::footprintOwesWrite(
-            runtime::footprintOfNode(
-                const_cast<Builder *>(this)->resourceOwner(),
-                graph->transaction().graph(),
-                nodeIdOf(node)));
-    }
-    case runtime::EffectContribution::None:
-    case runtime::EffectContribution::Loop:
-        return false;
-    }
-    return false;
-}
-
-bool Builder::calleeIsFreelyArranged(DraftGraphBuilder *callee) {
-    if (callee == nullptr || draftBodyAbsent(callee->transaction().graph())) {
-        // A body not built here (a declaration graph, a hit's placeholder, a function still being
-        // built) says nothing about its chain place: the conservative answer is "not free".
-        return false;
-    }
-    const camel::facts::ChainCalleeOf resolver =
-        [this](const camel::graph::Graph &body, camel::graph::NodeRef ref) {
-            return draftCalleeReadyFor(body, static_cast<uint32_t>(ref));
-        };
-    return camel::facts::graphIsFreelyArranged(callee->transaction().graph(), resolver);
-}
-
-void Builder::openDraftFacts() {
-    if (program_ == nullptr || program_->draftFactsStore_ != nullptr) {
-        return;
-    }
-    camel::facts::GraphAccess access = camel::facts::draftGraphs();
-    // One resolver for both hooks: the body a direct call names and the graph a function value
-    // denotes are the same `funcTarget` lookup in the drafts' owner, and the readiness it carries
-    // is the builder's one body state (`ProgramState::draftBodyReady`).
-    access.callee = [this](const camel::graph::Graph &body, camel::facts::NodeId node) {
-        return draftCalleeFor(body, node);
-    };
-    access.functionTarget = [this](const camel::graph::Graph &body, camel::facts::NodeId node) {
-        return draftCalleeFor(body, node);
-    };
-    access.bodyAbsent = [this](const camel::graph::Graph &graph) { return draftBodyAbsent(graph); };
-    // The same lookup the runtime's stores install (camel/runtime/core_facts.cpp), over the
-    // function-target answer above: a higher-order operator's function slot gives the fact the
-    // same clause and body as it gives the reach analysis, from a compiler draft as from a
-    // frozen graph or a runtime draft.
-    access.functionSlotClause  = camel::runtime::functionSlotClauseLookup(access);
-    program_->draftFactsStore_ = camel::facts::Store::create(std::move(access), false);
-    draftOwners_->setDraftFacts(program_->draftFactsStore_);
-}
-
-const camel::graph::Graph *
-Builder::draftCalleeFor(const camel::graph::Graph &body, uint32_t node) const {
-    DraftGraphBuilder *owner = draftOwners_->find(body);
-    if (owner == nullptr || !owner->hasFuncTarget(static_cast<runtime::gc_node_ref_t>(node))) {
-        return nullptr;
-    }
-    const compile_graph_ptr_t target = owner->funcTarget(static_cast<runtime::gc_node_ref_t>(node));
-    return target != nullptr ? &target->view() : nullptr;
-}
-
-const camel::graph::Graph *
-Builder::draftCalleeReadyFor(const camel::graph::Graph &body, uint32_t node) const {
-    DraftGraphBuilder *owner = draftOwners_->find(body);
-    if (owner == nullptr || !owner->hasFuncTarget(static_cast<runtime::gc_node_ref_t>(node))) {
-        return nullptr;
-    }
-    const compile_graph_ptr_t target = owner->funcTarget(static_cast<runtime::gc_node_ref_t>(node));
-    if (target == nullptr || draftBodyAbsent(target->transaction().graph())) {
-        return nullptr; // no body to read: the chain walk's conservative answer, "carries the
-                        // chain"
-    }
-    return &target->view();
-}
-
-bool Builder::draftBodyAbsent(const camel::graph::Graph &graph) const {
-    if (camel::runtime::graphIsCachedPlaceholder(graph)) {
-        return true;
-    }
-    DraftGraphBuilder *owner = draftOwners_->find(graph);
-    return owner != nullptr && !program_->draftBodyReady(owner);
+    return effects().withHost(*this).writesForRegionOf(graph, node);
 }
 
 std::optional<camel::core::sem::ResourceSignature> Builder::nodeReachOf(

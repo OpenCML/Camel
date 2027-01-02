@@ -11,15 +11,12 @@
 
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/core/context/context.h"
-#include "camel/core/graph_id.h"
 #include "camel/core/operator_table.h"
 
 #include "camel/core/rtdata/conv.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/func.h"
-#include "camel/facts/facts.h"
-#include "camel/runtime/graph.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -63,10 +60,6 @@ thread_local DraftOwners *activeDraftOwners = nullptr;
 struct DraftOwners::State {
     mutable std::mutex mutex;
     std::unordered_map<const runtime::GraphDraft *, DraftRegistration> owners;
-    // The fact store of the program whose drafts are being made (Builder::openDraftFacts). Weak:
-    // the program's builder state owns the store, and the registry outlives every program built on
-    // the context, so a cleared or expired slot is the ordinary state between programs.
-    std::weak_ptr<camel::facts::Store> draftFacts;
 };
 
 DraftOwners::DraftOwners() : state_(std::make_unique<State>()) {}
@@ -123,16 +116,6 @@ DraftGraphBuilder *DraftOwners::find(const camel::graph::Graph &graph) const {
     return draft != nullptr ? find(draft) : nullptr;
 }
 
-void DraftOwners::setDraftFacts(std::shared_ptr<camel::facts::Store> store) {
-    std::lock_guard lock(state_->mutex);
-    state_->draftFacts = std::move(store);
-}
-
-std::shared_ptr<camel::facts::Store> DraftOwners::draftFacts() const {
-    std::lock_guard lock(state_->mutex);
-    return state_->draftFacts.lock();
-}
-
 DraftOwnersScope::DraftOwnersScope(DraftOwners &owners) : previous_(activeDraftOwners) {
     activeDraftOwners = &owners;
 }
@@ -171,17 +154,6 @@ DraftGraphBuilder::DraftGraphBuilder(
     // The epoch goes into the registration: it is read here, while the draft is this builder's, and
     // it is the only place a later lookup reads it from.
     owners_->add(&draft(), this, draft().epoch());
-    // A draft of a program being built is announced to the program's fact store, when one is open:
-    // the facts layer reads the draft's facts through that store -- the builder's, whose `callee`
-    // and `functionTarget` hooks resolve a call through the drafts' owners -- instead of making a
-    // store of its own for the draft. A draft has one store, and it was told before this
-    // constructor returns, so no reader can ask its facts before the announcement.
-    if (std::shared_ptr<camel::facts::Store> facts = owners_->draftFacts(); facts != nullptr) {
-        camel::facts::holdGraph(
-            *facts,
-            draft(),
-            std::uint64_t(camel::runtime::toValue(camel::runtime::graphIdentity(draft()))));
-    }
 }
 
 DraftGraphBuilder::~DraftGraphBuilder() { owners_->remove(&draft()); }

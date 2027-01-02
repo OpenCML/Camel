@@ -19,7 +19,6 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/static_function.h"
-#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/array.h"
@@ -30,7 +29,6 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/composite.h"
-#include "camel/facts/arrangeable.h"
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
@@ -644,31 +642,6 @@ class EncodeSession {
             const slot_t value =
                 canonicalizeStaticSlot(slot.value, slot.type, prepared.source, objectCache);
             graph->staticArea()->set<slot_t>(slot.index, value, graph->staticDataType());
-        }
-    }
-
-    /// Asks the order question the consistency check asked of every encoded graph once more, with
-    /// the program's tables attached: the check's answer for a direct call written by name was
-    /// stamped with a binding the program could not give yet, and the same graph and nodes answer
-    /// with the binding the tables give now. A fact the tables leave as the check answered it is
-    /// returned from the store; one whose name now resolves is computed with the resolved callee.
-    void reaskOrderReadings() {
-        for (const PreparedGraph &prepared : prepared_) {
-            if (prepared.runtime == nullptr || prepared.preloaded) {
-                continue;
-            }
-            // The fact, for every node of the encoded graph: the encoder's checks asked it before
-            // the operator shapes were read (the bodies come with the static slots), and a shape
-            // that takes its operand as its type only reads as one afterwards -- `nodeTakesNoOrder`
-            // would skip the node now and leave an answer carrying a name read from before the
-            // tables stale. The graph's own node numbering is the one the answers are anchored on.
-            const camel::graph::GraphView *view = camel::runtime::graphViewOf(*prepared.runtime);
-            for (camel::runtime::gc_node_ref_t ref = 0; ref < view->nodeSlotCount(); ++ref) {
-                if (!view->contains(static_cast<camel::graph::NodeRef>(ref))) {
-                    continue;
-                }
-                (void)camel::facts::nodeIsFreelyArrangeable(*prepared.runtime, ref);
-            }
         }
     }
 
@@ -1815,29 +1788,13 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
 
 void materializeDeferredFunctionValues(
     const camel::runtime::Program &program, DeferredFunctionValues &deferred) {
+    (void)program;
     GUARD(
         deferred.impl_ != nullptr,
         "The deferred function values of a program cannot be materialized.");
     for (const auto &session : deferred.impl_->sessions) {
         if (session != nullptr) {
             session->materializeStaticSlots();
-        }
-    }
-    // The tables are attached and the values are made, so a direct call written by name resolves
-    // in the program. The encoder's checks asked the fact layer about these graphs before the
-    // tables existed and before the program was readable; the same questions are asked again with
-    // the program being encoded answering for its graphs and the binding the tables give. The
-    // answers the tables leave as the checks found them stay; a name that was unbound and now
-    // resolves is a changed read, and the fact is computed again from the resolved callee. The
-    // resolution is scoped to these questions: the program is not marked readable to other
-    // readers, and a failed compile withdraws it with the stack.
-    if (program.root() != nullptr && program.envTables() != nullptr &&
-        program.context() != nullptr) {
-        camel::core::context::ScopedFactsProgram checkedProgram(&program);
-        for (const auto &session : deferred.impl_->sessions) {
-            if (session != nullptr) {
-                session->reaskOrderReadings();
-            }
         }
     }
 }
