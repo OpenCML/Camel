@@ -462,6 +462,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::TransformRefused,
+            {
+                "TransformRefused",
+                "{0}",
+                "A transform refused to build the graph it was asked for: the message names the transform, the construct it stopped at and the reason. The refusal is a registered diagnostic and not a fault a program may carry on after: the run stops where the transform refuses, and no later statement, loop or `try` block sees a value the transform never built (design principles 12.1; docs/design/transforms/README.cn.md 3). Write the function so the refused construct has a rule, or keep it out of the function the transform is given.",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",

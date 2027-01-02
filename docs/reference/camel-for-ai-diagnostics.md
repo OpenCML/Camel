@@ -377,7 +377,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 | `UnitOutputOutsideTheTable` | Module '{0}', declaration '{1}': {2} is not part of what a unit's output can carry. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 56
+**Run time and passes — errors** (`RuntimeDiag`) — 57
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -435,6 +435,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RangeWithoutEnd` | {0} |
 | `SeveralWritings` | '{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}). |
 | `AtomicNested` | An atomic block was entered while another is held: a block takes all its resources at its entry, and a second block under it would take them in a second step. |
+| `TransformRefused` | {0} |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 7
 

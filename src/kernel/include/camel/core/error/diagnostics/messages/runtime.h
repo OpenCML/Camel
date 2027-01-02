@@ -141,6 +141,11 @@ enum class RuntimeDiag : uint32_t {
     RangeWithoutEnd           = 0x00022A,
     SeveralWritings           = 0x00022B,
     AtomicNested              = 0x00022C,
+    /// A transform refused to build the graph it was asked for: the lift of a function, the cut of a
+    /// transpose or another construction named the construct it stopped at and why. The refusal is a
+    /// registered diagnostic and not a fault the program carries on after (design principles 12.1,
+    /// docs/design/transforms/README.cn.md 3): the run stops where the transform refuses.
+    TransformRefused = 0x00022D,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,
