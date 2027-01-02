@@ -573,3 +573,10 @@
 - rray.mean 改委托若本来更直接，**可留作另一笔**并说明为什么；**不能拿它当修复**。**已发布版是否同样**写一句。
 - 其余照旧：换底 d3c6d1e9de → 四后端 + -Changed NEW 0 对 443 + 点名 + AST/R29/R30/guards/traces/树净/底尖/merge-tree；
 eural-ode 副本损失下降四后端；jit 300s 归 1548。
+## 2027-01-02T15:58+08:00 1551 第 1 例 i2 绿（1ed68e3e5c，快车道交 seat-1）；c1 接做
+- 枝 lane/C-1216-1551-showcase-rest@1ed68e3e5c（底 2f46fb1658；树净）：	est/plans/feat/showcase_i2.plan.toml 加 fast 条目 diffusion_step.small（seed7、steps=2、lr=0.02、t=1；四后端 
+vm,fvm,jit,prl；ackends_agree+xpect_stdout_exact+verify 三行 1.202875→1.103411、trained 1.020298）；GPU 条目断言 gap==0→**gap<=1.6e-5**（64×(5e-4)²；u=2^-24、16 项点积喂 8 项点积推导写在计划注释/README；设备 matmul 递增 k maf 链、主机分块 GEMM 面板累加器，依 src/stdlib/tiles/notes/numerical-contract-audit.md 不承诺逐位相等）；showcase/i2-diffusion-step/README{,.cn}.md 记现状 gap=9.299583e-11（RTX 3090 sm_86）与来源；	est/plan-selection.json i2 规则注释改现（快层两跑四后端，慢层 default+prl）。
+- 读数（host tangshan88，-Build release -Tier all -Backends nvm,fvm,jit,prl -Jobs 8，run 20270102_155630_24940_1lth）：total 8/pass 8/fail 0/skip 0，exit 0；fast 四后端 135.4/127.9/128.9/141.9 ms；slow 3 条+gpu 1 条 pass（gpu cpu 638.2 ms）；ast-hashes/doc-links pass、traces 仅报告、树检查 0 前后差；host 非静默（load 74.2）只当对错不当耗时。
+- **R29 单列（放宽点名）**：	est/plans/feat/showcase_i2.plan.toml GPU 条目 gap==0→gap<=1.6e-5；依据 
+umerical-contract-audit.md + README 推导；fast 新条目属新增；plan-selection.json 注释对齐。
+- d4 尾注已清（现尖 showcase_d4.plan.toml 只有 1 处 search.win；悬空 stub 已由尖上 324a88f529 删）；s1/d4 的 selection 规则注释旧写法在 c1 那笔一并改。**下一步 c1→c2→c6→d5→c3 最后**。
