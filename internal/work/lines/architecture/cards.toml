@@ -110,3 +110,9 @@ id = "C-1216-1554"
 do = "1439 余下两笔：① loop_to_each 半途失败整弃 + round_copy.h:41 换位图（一笔）；② split.cpp:1729 按规则右边图身份取（单独一笔）；若 1439-2 被整笔撤，按 1549 结论接。"
 done = "两笔各带读数：半途失败回退到尝试前、四计划/四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；split.cpp:1729 同形。"
 after = ["C-1216-1549"]
+
+[[card]]
+id = "C-1216-1566"
+do = "P18 续：S2 逐节点复制换 ReinterpWalk、jvp 只答节点提升（并 P211 成员一种摆法）；S3 删自带复制与 beginBranchesIn、改 pick 回调；派生图名一条规则（会话建图标不来自源码 vs split/tail_loop/split_reverse 抄源标记；先列 cml/cpp/defunctionalize 三读者影响再报推荐）；先交分段与删行预估。"
+done = "S2/S3 完成、旧复制与 beginBranchesIn 删净、jvp 只答提升规则；派生名一条规则、三处读者影响与推荐落实；分段清单先交；净行降（不降说原因）；点名四后端/B16；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；最后一段落才关。"
+after = ["C-1216-1448"]
