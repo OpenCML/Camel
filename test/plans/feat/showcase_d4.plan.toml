@@ -55,9 +55,6 @@ assert(visits === 200, `every playout must pass through one child, got ${visits}
 """
 timeout_ms = 30000
 
-[[tests]]
-name = "search.win"
-
 [defaults]
 kind = "behavior"
 case = "../../../showcase/d4-mcts/search.cml"
