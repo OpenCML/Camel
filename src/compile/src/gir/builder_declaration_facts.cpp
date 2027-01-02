@@ -838,6 +838,12 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             kind    = "rule";
             ruleRow = true;
         }
+        // A rule's declaration row is not a rule fact. A plain or `const` rule writes its value
+        // and its sides as separate functions, so `holdsRule` is false and the row stays
+        // `kind=value`; a `with` rule writes the function binding its parameters, so its row is
+        // `kind=function`. Both keep load=0 and stay pending rows. The rule's identity travels in
+        // UnitRecord::rules and its `Match` shape in UnitRecord::shapes; `ruleRecordDetail` checks
+        // the identity on readback. Do not record these rows as `kind=rule`: no reader knows it.
         // A template and a rule are hashed by their raw source text: the positions a template's
         // instance records and a rule's sides have are relative to their declaration, and a row
         // hash that dropped spacing would let a cached instance keep an offset the source no
