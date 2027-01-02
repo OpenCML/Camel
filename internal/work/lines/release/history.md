@@ -1466,3 +1466,9 @@
 - **1494（nvm-residual）**：C6 落 `4686b8abba`（规则行/算子 `when` 条件/`#impl` kernels facts/无函数图单元接口/own program），host 12/12 PASS；**现在不交 C1..C6**——1409（record 4）在 55 链（`1500→1409`）未落，1494 是 record 5，等 1409 落点后整枝换底（4→5、R29 重核、host 全套）一次交 1494+D-214③；期间跑完 28 个 `module_cache_*.plan.toml` 回归 + D-214③ 只读归因/最小复现（`dropCatalogueRecord` 失败丢整单元、坏记录冷暖逐字相同）。
 - **daily-all 三条慢红**（seat-2 R 单跑）：`runner.backend_matrix` PASS（run `20270102_230531_28060_0zt6`，R 底，440.49 s，`-Jobs 2 -Tier all`，R 保留构建未重编）；`type_text.roundtrip`、`examples.functions.closures.fvm` 此前亦绿 → **三条在 R 上全 PASS，按 D-239 口径转绿、不开卡**。`benchmark_gradients_vs_torch` R 单跑已起（23:16:48）。
 - **D: 48.35 GB**（23:20 前；清理 ⑤/⑥ 进行中）。
+
+## 2027-01-02T23:24+08:00 D-0102-240 回执；54 等 453 publish；清理 ⑤⑥ 完成 D: 48.44 GB
+- **D-0102-240 ack taken**：① 1385 移到 defects 最前、交 graph-fuse（三底 `109236c51f`/`49e36c09f0`/R 定引入笔→`std::opt` 逐遍定位→修在写出处：交接次序单入口、拒绝已有前驱目标、调用者不忽略返回值；最小例四后端；1410 落点就红当轮报）；② 453 不因它停（非撤回带来；判词算新红照规矩挡、不登记）；③ 1566 a1 整层已记，根在选择规则（新 test pass 映射整层），已向 p6 要规则原文 + 31 选择项转 DM；④ 1480②-1 进 54、②-2 接着做；1586 (a)、1462→55、1494 等 1409 照准。
+- **54**（seat-1，23:18，基 `4c58b10906`）：1564+1589+1541+1566 a1；1480②-1 到即第 5；1579 小集绿（item5 本地 build 中）；**453 未 publish（~23:28–23:34）→ 按规则 13 等其 records 落 integration 再推**。
+- **1385**：R 单跑 FAIL（`benchmark_gradients_vs_torch`；run `20270102_231659_43188_qjt4`）→ 不开；`runner.backend_matrix` PASS + `type_text.roundtrip`/`closures.fvm` 绿 → daily-all 三条慢红在 R 全绿、不开卡。
+- **清理（tools-cleanup，D-236/237）**：⑤旧顶层 27,722 文件 7,775.4 MiB → `old-top-files-20270102.tar.gz` 992.5 MB（逐项 27,722/27,722、字节相等）→ 删 27,719（3 个仍被占 + 20 个不可读留原件）；⑤ gate 5 个 7 天前任务就地 tar.gz 核全后删原件（压后 ~4.8 MB；`promotion\tree`/7 天内 451/452/在跑未动）；⑥ scratch 删 2,828 个/1,757.2 MB、留活 36 个/33.9 MB；1565 余 `x.etl`+`pub-*` 110.3 MB 删、`v0215-release` 47 MB 留；`mlp-prof\xperf` 空（0 B）；D: **48.44 GB**。1578 install / usage 对 du（tmp 1231/cold 5983）已核；`host-slots` 自测锁项（4 跑 2 次 1 failed，load ~80）待低负载 3 连跑定性；C-1216-1595 已绑；**D-235 下一步**。

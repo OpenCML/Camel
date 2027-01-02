@@ -270,3 +270,8 @@ done = "⑤给\"无一组类型适用\"报告原文；⑥三处合成一个函�
 id = "C-1216-1594"
 do = "`vjp(dot)` 向量×向量（`dot` 里 `matmul(v,u)`，pullback 取标量）`std::nvm` 内错：`split_of_jvp_of_dot_backward` 节点交 `float[...]` 图声明 `float`；R 与 `4795059303` 同错（非 1541）；`jvp(dot)` R SIGSEGV。定位并修到绿或按名拒绝。"
 done = "根因写明（是否标量余切经 `:op/enter` 进 `add_stated_t` 闭包签名）；最小例四后端绿或按名拒绝+依据；`jvp(dot)` SIGSEGV 同判；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1385"
+do = "D-240：R 上 `benchmark_gradients_vs_torch` 仍红——`std::opt` 把 `main` 写成一条语句两个前驱（12 违例），图不成立不是慢。先跑 109236c51f（1410前）/49e36c09f0（落点）/R 定引入笔；逐遍定位哪遍哪次替换写出第二前驱；修在写出处：交接单入口、拒绝已有前驱目标、不忽略返回值；最小例四后端。"
+done = "三底读数（109236/49e36/R，报引入笔）；哪遍/哪次替换写出第二前驱；修在写出处（单入口、拒绝已有前驱、不忽略返回值）；最小例四后端绿；`benchmark_gradients_vs_torch` 绿；`-Changed` NEW 0（≈整层停手改点名）；R29/30；guards/AST/traces；树净/底尖/mt。"
