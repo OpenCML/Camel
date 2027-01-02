@@ -360,7 +360,7 @@ f4875a8c0ee75381 ok benchmarks/cc/hot/a3_queens_hotstages.cml
 e65607469929a3a8 ok benchmarks/cc/hot/a5_collatz_hotstages.cml
 25dd071b69d97a30 ok benchmarks/cc/hot/a5_collatz_hotstages_timed.cml
 9eb2efb3a6682c2e ok benchmarks/cc/hot/a5_collatz_indirect.cml
-6c6805541a651906 ok benchmarks/cc/hot/a5_collatz_plain.cml
+9ec130ac58372354 ok benchmarks/cc/hot/a5_collatz_plain.cml
 b9ef2d1e7becd115 ok benchmarks/cc/hot/a5_collatz_timed.cml
 394346fc0f8ef652 ok benchmarks/cc/hot/a5_collatz_whole.cml
 0b4a84e7da40774d ok benchmarks/cc/neighbours/mnist-pipeline/lang/residual-chain-progress.cml
