@@ -161,12 +161,9 @@ type Node = {
 let EXPLORATION: float = 1.4142135623730951
 
 // A node for `state`, reached by `place` from its parent; a child's key is derived from its
-// parent's, which is what makes a node's playouts a function of its path.  The empty array is
-// held in a typed local: writing `[]` in the field of a literal that also carries a named
-// struct (`state`) makes the literal's type `... children: void[]` instead of `Node` (see
-// README.md, "What went wrong").
+// parent's, which is what makes a node's playouts a function of its path.  The empty array
+// literal takes the field's type `Node[]` from the declared type of `Node`.
 func open_node(state: State, place: int, key: int) => Node {
-    let none: Node[] = []
     return {
         key: next_key(key),
         state: state,
@@ -174,7 +171,7 @@ func open_node(state: State, place: int, key: int) => Node {
         visits: 0,
         score: 0.0,
         moves: moves_of(state),
-        children: none
+        children: []
     }
 }
 
@@ -311,7 +308,6 @@ func main(seed: int, playouts: int, position: string) sync {
         `d4 over position=${position}: ${if winner(board) == 1 then 'X' else 'O'} has won`->println
         exit(1)
     }
-    let none: Node[] = []
     let root: Node = {
         key: seed,
         state: state,
@@ -319,7 +315,7 @@ func main(seed: int, playouts: int, position: string) sync {
         visits: 0,
         score: 0.0,
         moves: moves_of(state),
-        children: none
+        children: []
     }
     let tree = search(root, playouts, player)
     

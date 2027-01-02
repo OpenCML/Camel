@@ -12,7 +12,7 @@ what lets "the search is right" be an assertion instead of a look at the numbers
 ## Scope
 
 D4 in the showcase design reads **a simplified AlphaZero: MCTS + a
-policy/value network + self-play**. Both halves are here now, at the size a fast plan can carry:
+policy/value network + self-play**. Both halves are here now, at the size a seconds-scale plan can carry:
 
 - the search (`search.cml`): UCT, playouts, the light policy (win if you can → block → otherwise a
   place from the generator), reproducible on all four back ends;
@@ -135,38 +135,12 @@ back ends produce one output.
 
 ## What went wrong
 
-- **`[]` inside a struct literal** (the one language defect this example met): when a struct
-  literal has a field whose value is a **variable** of a named struct type next to an `[]`, the
-  `[]` is inferred as `void[]` and the literal is no longer of the declared type:
-
-  ```camel
-  type State = { board: int[], to_move: int }
-  type Node = { state: State, children: Node[] }
-
-  func main(): int sync {
-      let state: State = { board: [0, 0, 0, 0, 0, 0, 0, 0, 0], to_move: 1 }
-      let node: Node = { state: state, children: [] }   // <-- this line
-      println(node.state.to_move, len(node.children))
-      return 0
-  }
-  ```
-
-  ```
-  [Error]: This value has type '{ …, children: void[] }', which is not the declared type 'Node'
-      (name=SemanticDiag::…, on the line of the `Node` literal)
-  ```
-
-  The trigger the bisection found is that sibling field: `{ value: 4, children: [] }` (all
-  constants), `{ value: 1, moves: [1, 2], children: [] }`, and a six-scalar-field struct all
-  compile; so does holding the empty array in a typed local (`let none: Node[] = []`) and writing
-  that in. The example does the last of those in `open_node`: **that is a workaround**, and it does
-  not dodge the defect itself.
-
-  A review has already decided the rule that applies here: an empty array literal `[]` takes its
-  type from context, like any other literal (5.1), and that one need not wait. The
-  literal-only forms above do get `Node[]`; the position with a variable sibling does not and
-  becomes `void[]`, so this is that rule not reaching this position rather than a missing feature.
-  The fix is for `[]` in a struct literal to be inferred from the declared field type throughout.
+- **`[]` inside a struct literal**: an empty array literal takes its type from the declared field
+  type, so `{ state: state, children: [] }` is a `Node` whether the fields around it are literals
+  or variables (design principles 7.1, 7.2); a typed local is not needed. `search.cml` writes
+  `children: []` in `open_node` and in the root literal, and
+  `test/cases/compile/contextual_empty_array/named_sibling.cml` pins the position: a named-struct
+  **variable** next to `[]`.
 - **A `return` inside an `if`/`match` arm does not leave the function**
   (`SemanticDiag::ExitInUnusedBranch`): three `return`s in `visit`'s arms produced two warnings;
   one `return if … then … else if … then … else …` expression is clean.
@@ -184,15 +158,17 @@ back ends produce one output.
 
 ## Tests
 
-- `test/plans/feat/showcase_d4.plan.toml` (fast): the four search cases on all four back ends plus
-  three refusals (no playouts, an unreachable position, a finished position), and one entry that runs
-  the learned half — 20 tests. The whole standard output is pinned, and `verify_script` asserts the
+- `test/plans/feat/showcase_d4.plan.toml` (slow): the four 2000/5000-playout search cases on all
+  four back ends, three refusals (no playouts, an unreachable position, a finished position), the
+  learned half, and `search.small` — the same win-in-one search at 200 playouts, on the four back
+  ends; 24 tests. The fast layer carries the three refusals, the self-play entry and the four
+  `search.small` cases. The whole standard output is pinned, and `verify_script` asserts the
   properties that move if the search is wrong: the winning move is worth exactly 1.0 and no other
   move is, the children's visits sum to `playouts`, the centre is the highest-valued move on the
   empty board, and a search that examined nothing must exit non-zero and **not** print a move. The
   self-play entry asserts only that its two lines printed, that a result is a score and a loss is a
   finite number — never what the losses are (see `mcts.selfplay.curve`).
-- `test/plans/perf/showcase_d4.plan.toml` (slow): runs `compare.py --profile small`, about eight
+- `test/plans/perf/showcase_d4.plan.toml` (milestone): runs `compare.py --profile small`, about eight
   seconds; one differing line fails it.
 
 ## Not committed
