@@ -390,11 +390,12 @@ line inside it.
 paths: a top-level regular `*.tar.gz` under `.readings` at least three days old; our own top-level
 `.tmp` item whose newest file is at least three days old and that no process holds or is working in.
 The scan moves nothing and refuses to overwrite an existing list. A move (`--move --target DIR`)
-copies one item at a time to the target, verifies the copy against the source (a file by SHA-256; a
-directory by entry count and a manifest of names, kinds, sizes, link targets and file hashes),
-renames the original aside, puts a symlink in its place and removes the original; a rerun finishes
-an interrupted step, an item already a link to its target is skipped, and every step is recorded in
-`<list>.moved.tsv`. A hash or entry-count mismatch removes the copy and keeps the original.
+copies one item at a time to the target, verifies the copy against the source (a file by its size
+and SHA-256; a directory by entry count and a manifest of names, kinds, link targets and file sizes
+and hashes -- a directory's own inode size is not content), renames the original aside, puts a
+symlink in its place and removes the original; a rerun finishes an interrupted step, an item already
+a link to its target is skipped, and every step is recorded in `<list>.moved.tsv`. A size, hash or
+entry-count mismatch removes the copy and keeps the original.
 
 The move is entered from the gate as an action of its own (like `-CleanupOnly`): it builds and
 measures nothing.
