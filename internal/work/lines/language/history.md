@@ -580,3 +580,8 @@ vm,fvm,jit,prl；ackends_agree+xpect_stdout_exact+verify 三行 1.202875→1.1
 - **R29 单列（放宽点名）**：	est/plans/feat/showcase_i2.plan.toml GPU 条目 gap==0→gap<=1.6e-5；依据 
 umerical-contract-audit.md + README 推导；fast 新条目属新增；plan-selection.json 注释对齐。
 - d4 尾注已清（现尖 showcase_d4.plan.toml 只有 1 处 search.win；悬空 stub 已由尖上 324a88f529 删）；s1/d4 的 selection 规则注释旧写法在 c1 那笔一并改。**下一步 c1→c2→c6→d5→c3 最后**。
+## 2027-01-02T16:39+08:00 1551 c2 落：c7a80b3b98（16:38；快车道）；moved 9438→9439 +1
+- p1  18a4ca8e0 + p2 a4a66cebf（= c2 修正版：	rain.cml 头注释/未用 	ake import 两处 + AST 行 ccf4cf5bdbe71e75；旧 9e5224e62 作废、16:28:46 push 前拦住未落）；diff  18a4ca8e0..c7a80b3b98 = 8 文件 +254/−121；moved 9438→9439：+1 showcase_c2_mlp_mnist/small（0 removed/0 moved）；total 179.1 s；ls-remote==origin==seat ✓。
+- 读数：run 20270102_161602_10548_2exe 4/4、四后端 CPU 591.2/695.9/879.4/892.2 ms、AST 重记 run 20270102_162902_41620_m1yi；R29 无放宽（新损失界 1e-5 相对+依据）、R30 src 0；慢层 perf/showcase_c2 2 pass/0 fail/2 skip（phases、implementations 跳）；c2 compare: PASS。
+- **c6 判定（我）**：照 1520 页③ 键式 
+ormal::<f32>，Python 对照侧用 q1/c1_monte_carlo.py 先例复现同一组 Philox/Box–Muller；不保留旧 eps 数值；重跑 standard 更新 README/RESULTS；R29 单列。pack-params 报 c6 慢层绿：init 2.38e-8、step0 2.14e-8、最坏 step700 2.53e-7、final 2.79e-7、recon 3.08e-7；新 standard 数 init 9.999570847/step0 11.179568052/worst 2.830340147/final val 1.919612288/MSE 0.195143819/KL 1.724468470；train 0.433 s vs 1.827 s、mem 95.8 vs 656.3 MiB、compile 1.147 s。c6 快层 nvm 1138.5 ms（load 122）→ 最终 combo 再量，如实报。
