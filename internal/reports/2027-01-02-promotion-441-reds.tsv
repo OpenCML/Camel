@@ -1,0 +1,60 @@
+# 80 failed in this layer; 20 taken in as known; 6 ended by the host and not reds here (0 passed once alone, 6 read as the window's, 0 unmeasured); 58 left in this table, 4 not read here and carried from the baseline
+# plan	test	class	evidence
+arrangeable_families	arrangeable_families.calls	assertion	verification exited 1
+arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+compile.collections	edges.opt	exit	expected exit 0, got exit 1
+compile.module_cache_readback	reader.container_readback	exit	expected exit 0, got exit 1
+compile.module_cache_result_alias	result_alias.cold_and_warm	exit	expected exit 0, got exit 1
+compile.native_declarations	native.random_declaration_import	signal	expected exit 0, got signal SIGABRT (rc=134, 1.56 s)
+compile.param_defaults	param_defaults.stdlib_named_args.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 3.55 s)
+compile.param_defaults	param_defaults.stdlib_named_args.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 2.48 s)
+compile.param_defaults	param_defaults.stdlib_named_args.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 1.52 s)
+compile.var_param_function	var_param.hot_stages_timed_permute	signal	expected exit 0, got signal SIGABRT (rc=134, 2.41 s)
+compile.var_param_function	var_param.hot_stages_timed_queens	signal	expected exit 0, got signal SIGSEGV (rc=139, 1.26 s)
+consistency.faults	stdlib.fault.index.fvm	signal	expected exit 1, got signal SIGABRT (rc=134, 875.88 ms)
+consistency.faults	stdlib.fault.index.jit	signal	expected exit 1, got signal SIGABRT (rc=134, 4.62 s)
+consistency.faults	stdlib.fault.index.prl	signal	expected exit 1, got signal SIGABRT (rc=134, 2.44 s)
+consistency.faults	stdlib.fault.index_empty.fvm	signal	expected exit 1, got signal SIGABRT (rc=134, 1.48 s)
+consistency.faults	stdlib.fault.index_empty.jit	signal	expected exit 1, got signal SIGABRT (rc=134, 3.81 s)
+consistency.faults	stdlib.fault.index_empty.prl	signal	expected exit 1, got signal SIGABRT (rc=134, 1.26 s)
+consistency.faults	stdlib.fault.index_negative.fvm	signal	expected exit 1, got signal SIGABRT (rc=134, 2.28 s)
+consistency.faults	stdlib.fault.index_negative.jit	signal	expected exit 1, got signal SIGABRT (rc=134, 1.13 s)
+consistency.faults	stdlib.fault.index_negative.prl	signal	expected exit 1, got signal SIGABRT (rc=134, 3.41 s)
+feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+linear.loop_collect	loops.collect.shapes.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 3.21 s)
+linear.loop_collect	loops.collect.shapes.jit	signal	expected exit 0, got signal SIGSEGV (rc=139, 2.16 s)
+linear.loop_collect	loops.collect.shapes.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 1.02 s)
+modules.autodiff	loop_grad_zero_rounds	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
+modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
+modules.index_semantics	declaration_evaluator	assertion	verification exited 1
+modules.onnx	export_each_if	exit	expected exit 0, got exit 1
+modules.random_reference	reference.philox_values.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 3.25 s)
+modules.random_reference	reference.philox_values.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 2.26 s)
+modules.random_reference	reference.philox_values.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 1.30 s)
+modules.static_link	staticmethods.five_operators_match_the_interpreter	exit	expected exit 0, got exit 1
+modules.std	fs.write_lines	signal	expected exit 0, got signal SIGABRT (rc=134, 1.64 s)
+modules.std	random.basic	signal	expected exit 0, got signal SIGABRT (rc=134, 2.39 s)
+modules.stdlib_values	stdlib.str_unicode.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 3.32 s)
+modules.stdlib_values	stdlib.str_unicode.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 2.15 s)
+modules.stdlib_values	stdlib.str_unicode.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 1.23 s)
+modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
+opt.budget_bound	budget_bound.1024	exit	expected exit 0, got exit 1
+opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+opt.generic	simplify_growth_budget.parameter_zero	signal	expected exit 0, got signal SIGSEGV (rc=139, 1.34 s)
+opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+opt.screens	nn.siamese_shared_encoder	exit	expected exit 0, got exit 1
+parse.rulings	rulings.import_rename.fvm	signal	expected exit 0, got signal SIGABRT (rc=134, 1.97 s)
+parse.rulings	rulings.import_rename.jit	signal	expected exit 0, got signal SIGABRT (rc=134, 2.76 s)
+parse.rulings	rulings.import_rename.prl	signal	expected exit 0, got signal SIGABRT (rc=134, 913.63 ms)
+regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	signal	expected exit 0, got signal SIGABRT (rc=134, 3.40 s)
+regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	signal	expected exit 0, got signal SIGABRT (rc=134, 1.83 s)
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
+runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
+runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	exit	expected exit 1, got exit 0
+runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
+runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+tools.facts	facts.the_kind_list_is_one_set_in_one_order	exit	expected exit 0, got exit 1
+tools.program_facts	program_facts.known_targets	assertion	verification exited 1
+transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
