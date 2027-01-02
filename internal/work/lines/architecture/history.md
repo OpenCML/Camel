@@ -784,3 +784,27 @@
 ## 2027-01-02T13:57+08:00 graph-fuse 探针：9276 次 handover、insert 10、clamp 0；5 红判
 - 探针（30 计划 1353 例，临时已删）：handover 9276 次（Pick/分支 5055、Gate 2368、Func 1666、Oper 187）；**insert 仅 10**（Gate 8、Oper 2）、clamp 0 → 真实分支 5055 次零插入，支撑 D-120 退路注释。
 - 5 红判：② `opt.inline_cycle::inline_cycle.within_call_no_pass`、③ `transforms::transpose_loop_condition_reads_state` **是 442 表旧红**；④⑤ `with_grad_case_study` nvm/fvm = load 60–72 超时（load-induced）；**① `opt.effects_kept::pass_written.inventory.nvm` 不在 442 的 14 fail、444 在 3aabf328e4 fail 14 同 442 → 尖上绿**；它枝底 `b826493f6c`（批 38 前）→ 令其 **rebase 到 `466a6a7544` 复跑**：新尖仍红 = 其 fix 引入（PassEffectOrder）要修；绿 = 旧底相对。DCE 旧码红证可用；fold 退路例因 DCE 先 abort 未拿红证 → 照实写+计数为据。
+
+## 2027-01-02T14:15+08:00 1498 派给 lane-fact-query（空槽）；1513 两慢扫尾器加 cache root；1439-2 换底新尖 40681a3f4b
+- **1498（architecture）→ lane-fact-query**（空出开发槽，按线的次序；旧 lane 久闲；用会话 id 自绑 dev/1498；树 `Camel-wt\rule-registry`、枝 `lane/C-1216-1498-rule-registry` 从 `1d8e3c7a43`；避让 1491/1502 在飞文件）。
+- **1513（tools-cleanup）**：guard+runner+自检+docs 就位；唯一写 install 者是慢层 `backend-differential.mjs`/`cml-sweep.mjs`（无 cache root 直写；fast 候选全净、96 快计划 dry-run 净）→ 给两扫尾器 per-case 临时 cache root + 假树主机探针 + enforce-run 点名计划/自检/gate；人工 dev 扫尾器不在任何计划（列名留后续）；整快层不跑（规则 27）。
+- **1439-2（p6）**：换底到 `1d8e3c7a43` → 新尖 `40681a3f4b`（range-diff 与 e6b6f9a685 三笔同）；旧底 run `20270102_133453_36948_thez` 1631=1595/2/0+32 xfail+2 NOTCOMPARABLE、NEW 0 vs 442、2 红既有；新尖重跑 14:12:44 起（load 68）；R1 WalkState→session 实 7 行+include（非 3 行，机械替换）。落点后 p6 绑回 1448 开 S1。
+- **1465（stream）**：修前探针 (c) 0 命中（4 处打点、4 趟 0）；UAF 定性=求值 check 的 checker 与 scratch 树生命周期错位（非空源回退）；D-112"0→内部错"作后续项；换底 `522961cd30` 枝 `e9f174f7b9`+`c45b45b25b`（6 文件 +491/−41，merge-tree rc 0），ASan 重编中。
+- **1491 第一笔** `f5d2a7a610` = 1473 记录落地去掉"缺记录即内部错"收紧（符合 D-128(b)：LeNet 先落、收紧留第二笔且第二笔删回退、不撤收紧）；48 计划快层排队等 build slot。
+
+## 2027-01-02T14:22+08:00 D-0102-142 并进 1448/1439 三条；1439-2 换底重跑中；1528 例① s1 快车道
+- **并进 1448 S2/S3（p6）**：分支节点两套写法（`GraphTransaction::pick` 与 `branch_draft.h finishBranch`），后者四使用者 `branch_walk.h:175`、`jvp.cpp:3077`、`rule_expand.cpp:1196`、`transpose/walk.cpp:2290`；迁完删 `branch_draft.h`。
+- **并进 1439 后续段（p6）**：`loop_to_each` 半途失败仍提交→应整体放弃；`round_copy.h:41` 每节点线性查找→换位图。
+- **单独一笔（p6）**：`split.cpp:1729` 仍按末段名字找被调图→改按规则右边记录的图身份取。
+- **1439-2（p6）**：新尖 `40681a3f4b`（底 `1d8e3c7a43`）新尖重跑 14:12:44 已起（~30–40 min），旧底 run NEW 0、2 红既有；落点→p6 绑回 1448 开 S1（R1 行数实为 7 行+include）。
+- **1528 例① s1**（pack-params）：枝 `lane/C-1216-1528-showcase-update@84a798582e`（底 `1d8e3c7a43`；只动 `test/plans/feat/showcase_s1.plan.toml` 与 `showcase/s1-stream-fib/README{,.cn}.md`）→ 不编译快车道；四后端 4/4（run `20270102_141342_18112_1x26`，0.1–0.3 s，load 77 时段）；选中规则已有；缺口无。
+
+## 2027-01-02T14:28+08:00 1439-2 四栏齐（新尖 40681a3f4b，重跑中）；S1 R1 实算；次序 S1→②③→S2
+- **1439-2 四栏齐**（p6；新尖 `40681a3f4b`，底 `1d8e3c7a43`；range-diff 3/3 同；新尖重跑 14:16 测试起，预计 ~14:45–15:00 出）：**R29 无**（10 文件全 `src/stdlib/transforms/`，无 test/golden/新例）；**R30 净 +112（+851/−739）**，三点各一读者/删除项（`buildLinearClosure` 事务形式；reverse split 改 `GraphBuildSession` 删旧 draft-group 路；split harness/loop cut/tail loop 改 session、两半 builder 先声明后建 commit 一次）；余旧路：split layer inline 仍 1 处 `RuntimeGraphDraftSession`、`session.ruleGroup()` 2 处桥；**D-86** 10 文件全 transforms、`-Changed` 8 目标（6 组 18+ 计划）+`graph_values`；树净、merge-tree rc 0（树 7e7d03717b…）、merge-base=尖、guards 0、AST 0、traces 3 commits 0、doc-links 0。
+- **1448 S1 R1 实算更正**：`vmap.cpp` 7 处 11 行（2518–2523、2540/2541/2543、895/2283）+include 2 行；`reinterp_walk.h` 4 行；`reinterp_walk.cpp` 5 行（266/321/336/761/785）+3 注释词；`materializeFunctionValue`/`expandRuleRightSide` 各 1 处 `session.ruleGroup()` 桥（S1 handback 桥清单列明）；全机械替换、无回调化、无 1424 内容。
+- **次序**：S1 → ②③（1439 后续：`loop_to_each` 半途失败整弃 + `round_copy.h:41` 位图，一笔；`split.cpp:1729` 按规则右边图身份取，单独一笔）→ S2（① 分支两写法收口+删 `branch_draft.h` 放 S2/S3；S2 接口页先发 DM）；②③ 不挡 1439-2 落点。
+
+## 2027-01-02T14:35+08:00 D-0102-145（审查第二路：内核与执行）：1519 并三条、与 1530 同归 exec-unify；1505 优先；850 两条
+- **1519（exec-unify）并三条**：① **提交收尾只留一份**——`replaceNode` 交接效应链段（`graph_replace.cpp:666-720`）与 `GraphDraft::handEffectChainOver` 两份，前者还用 **8192 步截断的 `isComputedAfter`**（截断答"不在其后"→连反）→ `replaceNode` 调 `handEffectChainOver`；`isComputedAfter` 其余五处（`generic.cpp:1058、1129、1453、1536` 等）改 `EffectAfter`，删它。② **`pick`/`loop`/`each` 中途拒绝**留半成品、臂调用挪到外层变无条件执行 → **拒绝什么都不留**（与 `copy` 同承诺）。③ 事务 `replace`/`erase` 只回真假、`stdlib/graph/txn.cpp:381-405、672-683` 重写前置判断 → **交回拒绝原因、判断只留内核一份**。**与 1530 同一人做**（同一段代码）。
+- **1505（pack-params）优先级提高**：`ContainmentAnswers` 缓存有错——`reached` 按（图号，版本）存、`footprints` 只按图号存（`pass.cpp:2587、2597-2607`）；A(图5 v10)→B(图5 v20)→回 A 会拿 v20 足迹判 v10；拒绝提前返回留本轮足迹；`thread_local` 不归 Context。事实化后**键带版本**、**加交替小例**、拒绝不留足迹、归 Context。**1500 落点后先做 1505、排在示例改写之前**。
+- **850（reds-448）并两条**：`keptRelease` 移出公开计划结构（只有规划器自读）；`forkSharedHolder` 两条件不同（`<= 0` 与 `== 0`）→ 写明有意或改一致。

@@ -1556,3 +1556,14 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 
 ## 2027-01-02T14:08+08:00 D-0102-131 派工：开 1527（拒绝求导后继续执行导致崩溃），queued 给 rule-engine-b
 - **C-1216-1527（defects）**：`c3` 的 `train.stops_at_the_wall`（默认 fvm、`steps=2`）记下 `READING_REFUSAL {"transform":"jvp","function":"logits","cause":"rule","uri":"tensor:take"}` 后，`src/stdlib/std/fvm/gotovm.cpp:1560` 报 `Guarantee: function != nullptr … GotoVM CALL resolved a null Function callee`，SIGABRT（rc 134）。**做**：查拒绝结果在哪一层丢（**变换交回错误值/遍的失败/程序装载**三处之一），在**产生处**停下、诊断+非零退出码；**不在 VM 给空指针判空**；**四后端同停**。最小程序进现有拒绝类计划、**先证修前红**；旧钉改 `expect_refusal = ["jvp cause=rule function=logits uri=tensor:take"]`。**归 rule-engine-b**（1500/1508 交回进批后接，不打断）。
+
+## 2027-01-02T14:15+08:00 D-0102-141 派工：开 1530（替换语句不交接链位）→ stream；1531（jvp 递归类型/常下标读）→ grad-slow；1385 判"等 1491"
+- **C-1216-1530（defects，归 stream，1465 交回后接、排 1385 前）**：`GraphTransaction::replace`→`replaceNode` 只交"值"、`eraseNode` 把前后直连，替代者不在链上；`carryPlace` 只带来源/标签/权限/标志。两处：`defunctionalize.cpp:797-830`、`loop_to_each.cpp:1388`（原 `takeStatementPlace`/`replaceCompletionRefs` 改写后没了）。**先半小时证甲**（`func run(h: (x:int)=>void, x:int) => void sync { println('before'); h(x); println('after') }` 两函数各调一次经 `std::defunctionalize`，四后端比输出）**乙**（`for i in 0 .. 3 do a[i]` 后紧跟 `a[0] = 100.0` 经 loop_to_each，看写仍排读后）；不红回哪段补次序。**修**：事务里一次——替代者是替身（`standsFor`）时由 `replace` 把链位/顺序边/同步边/完成引用一并交出，各遍不补；查其余 `standsFor`+`replace`；两例进现有计划先证修前红。
+- **C-1216-1531（defects，归 grad-slow，1524 后接、排 1529 前）**：① `jvp.cpp:415 holdsAFunction`/`:455 holdsADifferentiable` 沿字段递归无已访问集合，递归类型不停→**两函数合成一个带谓词遍历+已访集合、不加回深度上限**；递归枚举用例求 jvp 算对或点名拒；查 `tangentSpaceOf` 等其他沿字段递归函数并列出。② `jvp.cpp:7140` 起常下标读本函数造数组的捷径：核对数组后被写过（`var fs=[g2]; fs[0]=g3; fs[0](x)` 应用 g3）与结构体字段读分支；**有写不走捷径**；先写例证实、不红注明。
+- **1385（`lane/C-1216-1385-benchmark-slow-red`@56881eac8a）等 13.0 h 超限**：判**被 1491 挡着，不合并、不撤不删，留队列标"等 1491 落点"**（已告两 seat；另两条 stale 枝已存档删）。
+
+## 2027-01-02T14:22+08:00 D-0102-142：1530 改归 exec-unify（马上跑甲乙）；1531 提到 grad-slow 首件；1527 根因线索给 rule-engine-b
+- **D-0102-142**（代码审查第一路）：放行两件（1530 替换丢次序、1531 jvp 递归类型）**排 defects 线最前、先于 1527**；三条并进已有卡（1448 S2/S3、1439 后续段、split.cpp:1729 单独一笔）。
+- **1530 改归 exec-unify**：**马上跑甲/乙**（develop 尖 `3aabf328e4`；甲=defunctionalize 两函数调用输出四后端；乙=loop_to_each 后写仍排读后），约半小时回结果；**1519 动的正是提交收尾，exec-unify 从这一侧一起看、两边不各补**（stream 不再接 1530）。证实后修法照卡（事务里一次、`standsFor` 替身由 `replace` 交链位/顺序边/同步边/完成引用）。
+- **1531 → grad-slow**：1524 交回后第一件（不等我；先于 1529）。
+- **1527 根因线索（DM 读码）**：`jvp.cpp:8563` 提升闭包体失败无 else、续用未提升目标；`JvpLift::run()` 仍返回真、`:1103` 停止原因为空 → 拒绝丢了；`reinterp_walk.h` `liftedCalleeOnce` 写图体前就登记、失败不撤 → 第二次问拿到没写过的图（很可能空被调）。**修法**：区分"拒绝"与"此处不适用"；拒绝立刻结束走图；失败键记成失败；成功返回前断言无未报拒绝；`liftedBindOf`（5694、5705）、`liftedCapturedFunction` 调用处同查。→ rule-engine-b（1500/1508 交回进批后接 1527）。
