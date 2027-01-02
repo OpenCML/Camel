@@ -1693,6 +1693,22 @@ GraphTransaction &RuntimeGraphDraftSession::ensureDraft(GCGraph *graph) {
             graph->name());
         entry->transaction = GraphTransaction::decode(*work_, graph);
         entry->transaction->edit().setRefsEpoch(refsEpoch_.get());
+        // A call of this draft to a graph the session is also rewriting reads the callee's draft,
+        // not the frozen version the work program last held: the facts about the call then answer
+        // for the version the commit delivers, the same answer the seal check reads off the
+        // committed graph (camel/runtime/graph.cpp, `calleeForFact`).
+        entry->transaction->edit().setDraftOfTarget(
+            [this](const camel::graph::Graph &target) -> const GraphDraft * {
+                const auto *frozen = dynamic_cast<const GCGraph *>(&target);
+                if (frozen == nullptr) {
+                    return nullptr;
+                }
+                const auto found = drafts_.find(const_cast<GCGraph *>(frozen));
+                return found != drafts_.end() && found->second != nullptr &&
+                               found->second->transaction != nullptr
+                           ? &found->second->transaction->graph()
+                           : nullptr;
+            });
         // The program's root is the module root: the graph whose nested graphs are the functions
         // the module declares. Every other draft of this session is over a graph the root names,
         // and a graph another graph holds keeps only what still names its nested graphs.
@@ -2297,6 +2313,12 @@ const Program *RuntimeGraphDraftSession::runCommit(
 
     encodeChangedGraphs(committed, base, closure, encoding);
     inheritDeliveredRevisions(encoding);
+
+    // The checks below read facts about the program this commit encoded, and those facts are
+    // answered through the program being checked -- its graphs and tables, not the published
+    // version it replaces. The resolution is scoped to the checks: a refused commit withdraws it
+    // with the stack, and the program is neither published nor marked readable to other readers.
+    camel::core::context::ScopedFactsProgram checkedProgram(committed);
 
     if (!staged) {
         // The staged program is what `prepared` handed its caller; this run made its own, and
@@ -3810,6 +3832,11 @@ void GraphDraftGroup::encode() {
     if (!order_.empty()) {
         program_->setRoot(member(order_.front()).encoded);
     }
+    // The checks below read facts about the members' graphs, and those facts are answered through
+    // the group's program being checked. The resolution is scoped to the checks: a refused encode
+    // withdraws it with the stack, and the program is neither published nor marked readable to
+    // other readers.
+    camel::core::context::ScopedFactsProgram checkedMembers(program_.get());
     for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(
             *program_,
@@ -3884,10 +3911,6 @@ void GraphDraftGroup::encode() {
         member(id).transaction->edit().releaseStaticSlotCounts();
     }
     encoded_ = true;
-    // The group's program is finished and read-only now, and the facts store resolves facts about
-    // the graphs a transform built in it through this program. It is not committed: this is the
-    // facts-only visibility, not `programOf`.
-    camel::core::context::ContextRuntimeFacts(*context_).noteFactsRuntimeProgram(program_.get());
 }
 
 GCGraph *GraphDraftGroup::encoded(GraphId id) const {

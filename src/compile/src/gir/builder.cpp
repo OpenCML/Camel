@@ -57,7 +57,11 @@ Builder::Builder(
     camel::core::module::ProgramExports &exports)
     : context_(camel::core::context::Context::handleOf(context)),
       draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
-      programStorage_(std::make_unique<ProgramState>(&exports)), program_(programStorage_.get()) {}
+      programStorage_(std::make_unique<ProgramState>(&exports)), program_(programStorage_.get()) {
+    // The drafts this builder makes are read through the program's one fact store: open it before
+    // the first graph is constructed, so every draft is told to it in its constructor.
+    openDraftFacts();
+}
 Builder::ProgramAssemblyScope::ProgramAssemblyScope(Builder &builder, ProgramAssembly &assembly)
     : builder_(builder), assembly_(&assembly), outer_(builder.assembly_) {
     builder_.assembly_ = &assembly;

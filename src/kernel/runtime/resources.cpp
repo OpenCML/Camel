@@ -2337,6 +2337,29 @@ footprintOfNode(const ResourceOwner &owner, const camel::graph::Graph &graph, gc
     return footprintOfNodes(owner, graph, std::span<const gc_node_ref_t>(one, 1));
 }
 
+bool footprintOwesWrite(const RegionFootprint &footprint) {
+    // The footprint reading of `sem::writesForTheRegion`: an outside effect that itemizes nothing
+    // is the write an undeclared reading is taken for; a write of every resource, of a class that
+    // reaches outside the program, or of a Handle is a write the region owes. A read of any of
+    // those leaves nothing to wait on. A write the resolved reading could not place (`unknown`,
+    // `writes`) is owed: the reading gives no access to judge and no evidence of no write.
+    if (footprint.external && footprint.accesses.empty()) {
+        return true;
+    }
+    for (const FootprintAccess &carried : footprint.accesses) {
+        const NodeAccess &access = carried.access;
+        if (!sem::writes(access.mode)) {
+            continue;
+        }
+        if (access.global || access.resource.cls == ResourceClass::Unknown ||
+            sem::reachesOutside(access.resource.cls) ||
+            access.resource.cls == ResourceClass::Handle) {
+            return true;
+        }
+    }
+    return footprint.unknown && footprint.writes;
+}
+
 bool footprintsCommute(
     const ResourceOwner &owner, const camel::graph::Graph &graph, const RegionFootprint &a,
     const RegionFootprint &b) {

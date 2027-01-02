@@ -84,8 +84,14 @@ namespace camel::core::context {
 class Context;
 }
 
+namespace camel::core::sem {
+struct ResourceBinding;
+}
+
 namespace camel::facts {
 class Store;
+struct GraphAccess;
+struct FunctionSlotClause;
 }
 
 class Function;
@@ -235,6 +241,14 @@ const GraphDraft *draftGraphOf(const camel::graph::Graph &graph);
 /// draft's direct callee and function value are resolved through it, as a frozen graph's are.
 const Program *programOfDraft(const camel::graph::Graph &graph);
 
+/// Whether a cache hit left `graph` a declaration placeholder without a body (GraphDraft's mark,
+/// `DraftGraphBuilder::isCachedPlaceholder`), for a reader that holds `const graph::Graph *` and
+/// nothing else -- the fact layer walking a call (`facts::GraphAccess::bodyAbsent`). A fact
+/// computed over the empty declaration would say the body touches nothing; the body is not here,
+/// and a caller reads that conservatively until the record carries the body's facts. false for a
+/// frozen graph, whose body the program holds.
+bool graphIsCachedPlaceholder(const camel::graph::Graph &graph);
+
 /// The graph a direct call of `node` names, for a fact about a draft (`GraphAccess::callee`).
 /// `graph` may be the draft being edited or a frozen graph its call chain reaches; `program`
 /// supplies the frozen graphs a draft's callee chain reaches, and `editing` is the draft the store
@@ -244,11 +258,32 @@ const camel::graph::Graph *calleeForFact(
     const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
     gc_node_ref_t node);
 
+/// The environment name the direct call of `node` names, or an empty view for a call that names
+/// its callee by graph value (or names none). The name is the graph's own content, read the same
+/// for both representations; a fact records it through `ReadLog::name` so the store asks the
+/// owner's `name` hook again and sees whether the name binds now (`GraphAccess::name`). A fact
+/// that resolved no callee while a program was not readable yet has to report the name it could
+/// not resolve: a name that binds later is a different answer, not a cached one.
+std::string_view calleeNameForFact(const camel::graph::Graph &graph, gc_node_ref_t node);
+
 /// The function value a FUNC/BIND node of a draft names, resolved the same way as `calleeForFact`
 /// (`GraphAccess::functionTarget`). nullptr when it names no graph.
 const camel::graph::Graph *functionTargetForFact(
     const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
     gc_node_ref_t node);
+
+/// The function value at an operator node's declared function slot, for a fact about an operator
+/// (`facts::GraphAccess::functionSlotClause`, camel/facts/facts.h): the body the owner resolves
+/// behind the value (`graphs.functionTarget`) and the clause the value's function type writes for
+/// the slot. It is the answer `functionValueAt` gives the resource analysis, read through the
+/// same owner callbacks, so a fact and a reach judgment see one slot the same way. The returned
+/// hook holds its own copy of `graphs.functionTarget`; it does not keep `graphs` alive. Every
+/// store owner installs it -- the runtime's frozen and draft stores and the compiler's draft
+/// store -- so one slot answers the same from any of them. No value at the slot, or a slot that
+/// is not a normal or context operand, answers nothing.
+std::function<std::optional<camel::facts::FunctionSlotClause>(
+    const camel::graph::Graph &, gc_node_ref_t, const camel::core::sem::ResourceBinding &)>
+functionSlotClauseLookup(const camel::facts::GraphAccess &graphs);
 
 /// The identity a graph has on its version line, for a reader that holds a graph and not its owner
 /// (`facts::GraphAccess::identity`, camel/facts/facts.h): `GCGraph::id` for a frozen graph and
@@ -285,6 +320,12 @@ enum class GraphExitBehavior : uint8_t {
     Terminate          = 1,
     FaultsBecomeErrors = 2,
 };
+
+/// What `graph` does with a fault that reaches its exit (GraphExitBehavior), for a reader that
+/// holds `const graph::Graph *` and nothing else -- the effect walk and `core.arrangeable`, which
+/// read a `try` block's body as a boundary that turns faults into error values. PassOn for a graph
+/// the runtime does not hold.
+GraphExitBehavior graphExitBehaviorOf(const camel::graph::Graph &graph);
 
 /// Which part of a rule declaration a graph is: the graph a rule is written with marks its left
 /// side, its right side and its condition. The rewrite engines and rulesets read the mark to know

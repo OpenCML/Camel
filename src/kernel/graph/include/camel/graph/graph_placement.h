@@ -86,14 +86,14 @@ inline bool isChainStatement(
     return graph::is_chain_statement(kind, oper, castTarget, castSource, standsForRegion);
 }
 
-/// The shared rule for a direct call and the body it runs, read by both readers of a graph -- the
-/// kernel's (`graph.cpp`) and the compiler's (`EffectAnalysis`): a `sync` block's chain carries a
-/// call by what the call runs (design principles 3.4), so a call is judged by the facts its callee
-/// holds. A callee whose declaration names an effect, whose body holds a chain statement, or whose
-/// body is unfinished or reached a second time in one walk (a recursion may go deeper than the
-/// depth limit and so counts as able to fault) carries the chain; a call of a body that holds none
-/// is one of the computations a pass arranges freely. A callee the reader cannot see carries the
-/// chain too: nothing says its body is free.
+/// The rule for a direct call and the body it runs, asked through the fact layer's reader of a
+/// graph (`ChainPlaceReader`, `facts/chain_place.cpp`): a `sync` block's chain carries a call by
+/// what the call runs (design principles 3.4), so a call is judged by the facts its callee holds. A
+/// callee whose declaration names an effect, whose body holds a chain statement, or whose body is
+/// unfinished or reached a second time in one walk (a recursion may go deeper than the depth limit
+/// and so counts as able to fault) carries the chain; a call of a body that holds none is one of
+/// the computations a pass arranges freely. A callee the reader cannot see carries the chain too:
+/// nothing says its body is free.
 ///
 /// `Reader` says what the walk needs of one representation: `Body` is the graph whose body is
 /// walked and `Node` a node of it; `calleeOf(body, node)` is the graph a direct call names (null
@@ -101,15 +101,15 @@ inline bool isChainStatement(
 /// `calleeDeclaresEffect(callee)` whether its declaration names an effect, `bodyNodes(body)` the
 /// body's live nodes, `kindOf(body, node)` the node's kind and `operatorIsChain(body, node)` the
 /// record's own answer for an operator; `freelyArrangedOf`, `setFreelyArranged`, `enterActive` and
-/// `leaveActive` are the memo and the recursion set -- the compiler keeps them beside its effect
-/// analysis (`CompilerChainReader`, `effect_analysis.cpp`), the reader of a graph read through its
-/// view (`ChainPlaceReader`, `facts/chain_place.cpp`) keeps them for the length of one walk.
+/// `leaveActive` are the memo and the recursion set -- the fact layer's reader of a graph read
+/// through its view (`ChainPlaceReader`, `facts/chain_place.cpp`) keeps them for the length of one
+/// walk.
 ///
-/// What is the same in both readers is the node rule, read from the table's two columns and from no
-/// switch of kinds: a direct call is asked the question again; a call through a value and a loop
-/// carry the chain; an operator is the fact layer's answer; a kind that adds no effect of its own
-/// carries the chain only where it owns a region other than a branch's arms (an each, a join); a
-/// branch, a gate, a value and a binding hold nothing.
+/// The node rule is read from the table's two columns and from no switch of kinds: a direct call is
+/// asked the question again; a call through a value and a loop carry the chain; an operator is the
+/// fact layer's answer; a kind that adds no effect of its own carries the chain only where it owns
+/// a region other than a branch's arms (an each, a join); a branch, a gate, a value and a binding
+/// hold nothing.
 ///
 /// Two questions are not one, and the difference is the caveat this rule lives with: whether *a
 /// body* holds a chain statement -- this walk, node by node, where a branch and a gate do not count

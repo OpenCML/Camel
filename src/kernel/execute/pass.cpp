@@ -3213,11 +3213,20 @@ PassApplyResult applyPassesDetailed(
         // The program the pass is given is the pipeline's value, held here until the pass is done.
         std::optional<camel::runtime::ProgramHold> programHold;
         programHold.emplace(*ctx, program);
-        // A pass that runs on a closure of this pipeline asks which program a value belongs to:
-        // the closure owns its tables and is registered for the step, and forgotten when the step
-        // is over (the registry has the same length before and after the pipeline).
+        // The program the step is given is readable to the facts lookup for the length of the step:
+        // a closure the step before built (the registry has the same length before and after the
+        // pipeline), and a program the pipeline was handed that no published program answers for
+        // yet (`programOfRuntimeGraphForFacts`: a published program first, then a facts-visible
+        // one). A fact that walks calls names its callee through the program the graph is in, so
+        // the step's own program answers for its graphs while the step runs. A published program is
+        // already an answer and stays in the manager's holder rows; the mark is not put on it,
+        // because taking the mark back takes the program out of those rows.
         std::optional<FactsVisibleProgram> factsGuard;
-        if (program == factsClosure) {
+        const bool publishedAsAnswer =
+            program->root() != nullptr &&
+            camel::core::context::ContextRuntimeFacts(*ctx).programOfRuntimeGraph(
+                *program->root()) == program;
+        if (program == factsClosure || !publishedAsAnswer) {
             factsGuard.emplace(ctx, program);
         }
 

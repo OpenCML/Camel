@@ -599,6 +599,13 @@ RegionFootprint footprintOfRegion(
 /// owns (its round); any other node is itself. What `commute(e, e)` asks about, twice.
 RegionFootprint
 footprintOfNode(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node);
+/// Whether the write a footprint makes is one a region owes: an outside effect that itemizes
+/// nothing (`external` with no access), a write of every resource, a write that reaches outside
+/// the program or of a `Handle`, and a write the reading could not place (`unknown`). It is
+/// `core::sem::writesForTheRegion` read over the accesses a resolved footprint holds, so the
+/// question one node's effect is asked and the question its region's write edge is asked get the
+/// same answer.
+bool footprintOwesWrite(const RegionFootprint &footprint);
 /// Whether two footprints commute: no access of one meets an access of the other with which it
 /// conflicts (`sem::accessesConflict`). `false` when either cannot be told (`unknown`).
 bool footprintsCommute(
