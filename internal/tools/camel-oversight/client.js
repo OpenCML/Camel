@@ -119,7 +119,8 @@ window.__ModuleLoader__.load({
             const host = r.host && r.host.load ? `${r.host.load[0]}/${r.host.cores}` : '—'
             const disk = r.host && r.host.disk ? r.host.disk : null
             const gib = (mb) => (Number.isFinite(mb) ? `${(mb / 1024).toFixed(1)}G` : '—')
-            const diskText = disk ? `保留 ${gib(disk.retained)} · 读数 ${gib(disk.readings)} · 旧标签 ${gib(disk.slots_old)} · 临时 ${gib(disk.tmp)}` : '未报'
+            const coldText = disk && Number.isFinite(disk.cold) ? ` · 冷存 ${gib(disk.cold)}` : ''
+            const diskText = disk ? `保留 ${gib(disk.retained)} · 读数 ${gib(disk.readings)} · 旧标签 ${gib(disk.slots_old)} · 临时 ${gib(disk.tmp)}${coldText}` : '未报'
             const develop = r.develop && r.develop.ageMinutes !== undefined ? `${r.stale ? '旧读数：' : ''}${r.develop.ageMinutes} 分钟前（${r.readStamp}）` : '—'
             const alerts = s.alerts || []
             const worst = alerts.some((a) => a.level === 'urgent') ? 'urgent' : alerts.some((a) => a.level === 'wake') ? 'wake' : alerts.length ? 'quiet' : 'ok'
