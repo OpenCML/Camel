@@ -3901,13 +3901,17 @@ struct PendingUnits {
         /// text this row's span names in the unit's source.
         std::vector<CatalogueRow> factRowCells;
         /// The check of one declaration read from the unit's source for an evaluation, kept from
-        /// the record read: it checks on a diagnostics of its own, as the fact check does, so a
-        /// declaration that does not read back leaves the unit's diagnostics untouched.
-        std::function<bool(camel::compile::gct::Tree &)> evaluationCheck;
-        /// The bodies evaluations asked for, by declaration ordinal, and the Trees that hold the
-        /// checked records of their bodies. Each declaration is read at most once.
+        /// the record read: it checks the body it is handed on a tree the body read built, on a
+        /// diagnostics of its own, and returns the set that owns the tree with its candidates and
+        /// checker -- or null when the check does not accept the body. The module's front end is
+        /// not touched: the unit's own tree keeps its check.
+        std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
+            std::unique_ptr<camel::compile::gct::Tree>)>
+            evaluationCheck;
+        /// The bodies evaluations asked for, by declaration ordinal, and the sets that hold the
+        /// trees with the checked records of their bodies. Each declaration is read at most once.
         std::unordered_map<std::uint32_t, const camel::compile::gct::Node *> evaluationBodies;
-        std::vector<std::unique_ptr<camel::compile::gct::Tree>> evaluationTrees;
+        std::vector<std::shared_ptr<camel::compile::detail::DeclarationCheck>> evaluationSets;
         std::unordered_set<std::uint32_t> evaluationTried;
         bool built    = false;
         bool building = false;
@@ -4701,12 +4705,17 @@ GCT::node_ptr_t Builder::sourceBodyAtRow(
         }
         return miss("gct", firstError.empty() ? "the slice tree is not built" : firstError);
     }
-    if (!pending.evaluationCheck || !pending.evaluationCheck(*scratch)) {
+    std::shared_ptr<camel::compile::detail::DeclarationCheck> checked;
+    if (!pending.evaluationCheck) {
         return miss("check", "the checker does not accept the body read from its source");
     }
-    // The checked body is the function node the check recorded its body under; the tree holds its
-    // records and stays alive with the store.
-    const camel::compile::gct::node_ptr_t checkedRoot = scratch->root();
+    checked = pending.evaluationCheck(std::move(scratch));
+    if (checked == nullptr || checked->tree == nullptr) {
+        return miss("check", "the checker does not accept the body read from its source");
+    }
+    // The checked body is the function node the check recorded its body under; the set holds the
+    // tree with its records and stays alive with the store.
+    const camel::compile::gct::node_ptr_t checkedRoot = checked->tree->root();
     GCT::node_ptr_t body;
     for (std::size_t i = 0; i < checkedRoot->size(); ++i) {
         const camel::compile::gct::node_ptr_t &child = checkedRoot->at(i);
@@ -4719,8 +4728,8 @@ GCT::node_ptr_t Builder::sourceBodyAtRow(
     if (body == nullptr) {
         return miss("body", "the checked tree holds no function node of that name with a body");
     }
-    const GCT::Tree *retained = scratch.get();
-    pending.evaluationTrees.push_back(std::move(scratch));
+    const GCT::Tree *retained = checked->tree.get();
+    pending.evaluationSets.push_back(std::move(checked));
     program_->evaluationTreeModules_[retained] = unit.module.get();
     return body;
 }
@@ -4915,7 +4924,9 @@ bool Builder::declareUnitBeforeParse(
     std::unique_ptr<camel::compile::gct::Tree> &tree,
     const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
     const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
-    const std::function<void()> &clearCheck) {
+    const std::function<void()> &clearCheck,
+    const std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
+        std::unique_ptr<camel::compile::gct::Tree>)> &evaluationCheck) {
     tree.reset();
     if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
         !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
@@ -4982,7 +4993,8 @@ bool Builder::declareUnitBeforeParse(
             tree,
             typeCheck,
             declarationCheck,
-            clearCheck);
+            clearCheck,
+            evaluationCheck);
     }
     camel::compile::cache::UnitInterface declared;
     std::string why;
@@ -5009,7 +5021,8 @@ bool Builder::declareUnitBeforeParse(
             tree,
             typeCheck,
             declarationCheck,
-            clearCheck);
+            clearCheck,
+            evaluationCheck);
     }
     auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (user == nullptr) {
@@ -6457,7 +6470,9 @@ bool Builder::declareUnitFromCatalogueFacts(
     std::unique_ptr<camel::compile::gct::Tree> &tree,
     const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
     const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
-    const std::function<void()> &clearCheck) {
+    const std::function<void()> &clearCheck,
+    const std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
+        std::unique_ptr<camel::compile::gct::Tree>)> &evaluationCheck) {
     using namespace camel::compile::cache;
     if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
         !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
@@ -7082,7 +7097,7 @@ bool Builder::declareUnitFromCatalogueFacts(
             held.factRows = declared.declarations.rows.size();
         }
         held.factRowCells    = rows;
-        held.evaluationCheck = typeCheck;
+        held.evaluationCheck = evaluationCheck;
     }
     // The pending rows of a name that also has fact rows are read with the declaration: a lookup
     // of the name finds the fact declaration and does not ask the pending store, and the group of

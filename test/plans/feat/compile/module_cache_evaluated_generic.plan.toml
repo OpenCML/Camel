@@ -1,0 +1,30 @@
+id = "compile.module_cache_evaluated_generic"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A cached unit's declaration read back from its source for a compile-time evaluation is checked on a set of its own: a generic of that unit instantiated afterwards with another type whose body has a type error reports it the way the cold compile does, on all four back ends, and every warm run ends as the cold one does; the unit is a hit and the evaluation's read is in the run's log."
+build = ["release"]
+
+# The case is `test/tools/module-cache-evaluated-generic.test.mjs`; its fixture (`lib.cml` with a
+# pure function `shift` and a decorated generic `twice`, plus `warmup.cml` and `main.cml`) is
+# written in a scratch directory by the tool. `main.cml` evaluates `static shift(2)` at compile
+# time and then calls `twice` with `int` and with `bool`. The evaluation reads the declaration's
+# body from the unit's source on a tree of its own; the record's fact row for `shift` carries no
+# body, so the read is the one the record points at. `twice<bool>`'s body has a type error at its
+# `let`; it is reported at the declaration, with the instance the call made, exactly as the cold
+# compile reports it. The case checks, for each of `std::nvm`, `std::fvm`, `std::jit` and
+# `std::prl`, that the cold and warm reports are the same text and positions verbatim, that the
+# `lib` unit is a miss cold and a hit warm, that the verbose warm run names the read, and that
+# every plain warm run ends as the cold compile does. Under an instrumented build a run that
+# keeps its checked copy past the tree the evaluation released reports a memory error at exit.
+
+[[tests]]
+name = "evaluated_generic.report"
+desc = "a compile-time evaluation's read of a cached unit's declaration body leaves the unit's own checker in place: a generic of that unit instantiated with another type reports its type error cold and warm the same on nvm, fvm, jit and prl, and every warm run ends as the cold compile does"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-evaluated-generic.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-evaluated-generic: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000

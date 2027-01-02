@@ -43,6 +43,7 @@
 #include "camel/parse/parse.h"
 #include "camel/runtime/install.h"
 #include "camel/utils/type.h"
+#include "src/compile/src/declaration_check.h"
 #include "src/compile/src/gct/builder.h"
 #include "src/compile/src/gir/builder.h"
 #include "src/compile/src/gir/overload_candidates.h"
@@ -127,27 +128,48 @@ template <typename NodePtr> uint64_t countNodes(const NodePtr &root) {
 /// names the kernel's pointer type.
 module_ptr_t asModule(UserDefinedModule &module) { return module.shared_from_this(); }
 
-/// The type-checking stage of one module's declaration: the overload candidate source, the
-/// composite candidates over it, the checker on `tree` and the check, kept on the front end with
-/// the tree. The cold path, the rows read-back path and the facts path call this one place, so a
-/// declaration is checked the same way whichever path set it out.
-void runDeclarationCheck(
-    UserDefinedModule &module, GCT::Tree &tree, UserDefinedModuleFrontEnd &frontEnd,
-    const diagnostics_ptr_t &diagnostics) {
+/// The type-checking stage of one declaration: the overload candidate source, the composite
+/// candidates over it, the checker on `tree` and the check, all made here and returned as one
+/// set. The cold path, the rows read-back path, the facts path and the source body an evaluation
+/// asks for all call this one place, so a declaration is checked the same way whichever path set
+/// it out; the caller decides where the set lives. A set whose tree is the module's own leaves
+/// `tree` empty: the module front end keeps that tree as long as it keeps the check.
+std::shared_ptr<camel::compile::detail::DeclarationCheck> runDeclarationCheck(
+    UserDefinedModule &module, GCT::Tree &tree, const diagnostics_ptr_t &diagnostics) {
+    auto check = std::make_shared<camel::compile::detail::DeclarationCheck>();
     camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
-    frontEnd.overloadCandidates =
+    check->overloadCandidates =
         std::make_shared<camel::compile::gir::OverloadCandidates>(builder, *asModule(module));
-    frontEnd.declarationCandidates =
+    check->declarationCandidates =
         std::make_shared<camel::compile::typecheck::DeclarationCandidates>(builder.nameTables());
-    frontEnd.declarationCandidates->setRest(frontEnd.overloadCandidates.get());
-    frontEnd.typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
+    check->declarationCandidates->setRest(check->overloadCandidates.get());
+    check->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
         tree,
         diagnostics,
         *asModule(module),
         builder.nameTables(),
-        frontEnd.declarationCandidates.get(),
+        check->declarationCandidates.get(),
         builder.generics());
-    frontEnd.typeChecker->check();
+    check->typeChecker->check();
+    return check;
+}
+
+/// Puts the check a declaration check made on the module's own tree on the front end, where the
+/// unit's later checks and its type-checker records find it. The set is released here: the
+/// front end now owns its three members as it owned the last check's, and the tree they name is
+/// the front end's own.
+void adoptDeclarationCheck(
+    UserDefinedModuleFrontEnd &frontEnd,
+    std::shared_ptr<camel::compile::detail::DeclarationCheck> check) {
+    frontEnd.typeChecker.reset();
+    frontEnd.declarationCandidates.reset();
+    frontEnd.overloadCandidates.reset();
+    if (check == nullptr) {
+        return;
+    }
+    frontEnd.overloadCandidates    = std::move(check->overloadCandidates);
+    frontEnd.declarationCandidates = std::move(check->declarationCandidates);
+    frontEnd.typeChecker           = std::move(check->typeChecker);
 }
 
 /// Declares into `builder` the closure of the module `module`: the prelude, the modules it
@@ -345,7 +367,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     diagnostics->sourceContext());
                 trial->setConfig(diagnostics->getConfig());
                 trial->setModuleIdentity(diagnostics->moduleIdentity());
-                runDeclarationCheck(module, built, *frontEnd, trial);
+                adoptDeclarationCheck(*frontEnd, runDeclarationCheck(module, built, trial));
                 if (trial->hasErrors()) {
                     const std::vector<const camel::core::error::Diagnostic *> errors =
                         trial->errors();
@@ -364,13 +386,48 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 return true;
             };
             const auto typeCheck = [&, frontEnd, diagnostics](GCT::Tree &built) {
-                runDeclarationCheck(module, built, *frontEnd, diagnostics);
+                adoptDeclarationCheck(*frontEnd, runDeclarationCheck(module, built, diagnostics));
                 return !diagnostics->hasErrors();
             };
             const auto clearCheck = [&, frontEnd]() {
                 frontEnd->typeChecker.reset();
                 frontEnd->declarationCandidates.reset();
                 frontEnd->overloadCandidates.reset();
+            };
+            // The check of a body read back from the unit's source for a compile-time evaluation
+            // is the read's own: it checks on a diagnostics of its own, and the set it returns
+            // owns the tree the body was built on with the checker that read it. The module's
+            // front end is not touched: the unit's own tree keeps its checker, and the pending
+            // rows read later still check on it.
+            const auto evaluationCheck = [&, diagnostics](std::unique_ptr<GCT::Tree> built)
+                -> std::shared_ptr<camel::compile::detail::DeclarationCheck> {
+                auto trial = std::make_shared<camel::core::error::Diagnostics>(
+                    module.name(),
+                    diagnostics->modulePath(),
+                    diagnostics->sourceContext());
+                trial->setConfig(diagnostics->getConfig());
+                trial->setModuleIdentity(diagnostics->moduleIdentity());
+                std::shared_ptr<camel::compile::detail::DeclarationCheck> check =
+                    runDeclarationCheck(module, *built, trial);
+                // The set owns the tree the checker names, so the checker goes before the tree
+                // when the set is released -- whether the check took or not.
+                check->tree = std::move(built);
+                if (trial->hasErrors()) {
+                    const std::vector<const camel::core::error::Diagnostic *> errors =
+                        trial->errors();
+                    const std::string first =
+                        errors.empty() ? std::string()
+                                       : errors.front()->name + ": " + errors.front()->message;
+                    CAMEL_LOG_INFO_S(
+                        "Module",
+                        "Module '{}' fact declarations were not accepted by the checker: {} "
+                        "error(s), first: {}.",
+                        module.name(),
+                        errors.size(),
+                        first);
+                    return nullptr;
+                }
+                return check;
             };
             // The cache is asked before the source is parsed: a unit whose record carries its
             // declarations is declared from them here -- the rows that state their facts at
@@ -384,7 +441,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     tree,
                     factsCheck,
                     typeCheck,
-                    clearCheck) &&
+                    clearCheck,
+                    evaluationCheck) &&
                 tree != nullptr) {
                 frontEnd->tree              = std::move(tree);
                 frontEnd->declaredFromCache = true;
@@ -477,11 +535,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     if (owner != nullptr) {
                         owner->pendingChecks.push_back([&module, frontEnd, diagnostics]() {
                             if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
-                                runDeclarationCheck(
-                                    module,
-                                    *frontEnd->tree,
+                                adoptDeclarationCheck(
                                     *frontEnd,
-                                    diagnostics);
+                                    runDeclarationCheck(module, *frontEnd->tree, diagnostics));
                             }
                         });
                         deferred = true;
@@ -489,7 +545,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     break;
                 }
                 if (!deferred) {
-                    runDeclarationCheck(module, *frontEnd->tree, *frontEnd, diagnostics);
+                    adoptDeclarationCheck(
+                        *frontEnd,
+                        runDeclarationCheck(module, *frontEnd->tree, diagnostics));
                 }
             }
         }
