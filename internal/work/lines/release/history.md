@@ -1316,9 +1316,9 @@
 - **develop** `ca6829b5db` → **`3aabf328e4`**；tag `promotion/443`；记录枝 `record/promotion-443-3aabf328e4a6`（`7247597ba4`）；**记录落 integration `522961cd30`**（= p1 `466a6a7544` + p2 `7247597ba4`；3 文件：441-reds −60、443-reds +20、record 换名 442→443）；next = 443 表。daily-all not due（19.4 h）exit 0。
 - **编号更正**：13:30 起的这趟是 **443**（此前文书写作"444"是误称）；**下一趟才是 444**，从 443 计数、比 `2027-01-02-promotion-443-reds.tsv`；之后快层基线 = `3aabf328e4`。
 - 1520 复查读数建在 `3aabf328e4`（发布后 develop 尖、同 sha）；1520 报告已转决策者（详见 language history）。批 40 落点 `fd906dedb6`（③ 1480）与 docs `466a6a7544` 在 443 记录落点 `522961cd30` 之内。
-## 2027-01-02T16:10+08:00 晋级 444 起（job 20270102-070747-a50077c0）
+## 2027-01-02T15:08+08:00 晋级 444 起（job 20270102-070747-a50077c0）
 - seat-2 起 444：**钉 `a50077c0b7`**（=批 42 落点 `19d320bb61`（1491①+1465）+ docs 批 `3ad04b5ab6`），`--publish`，job `20270102-070747-a50077c0`；起前核 develop=`3aabf328e4`、integration=`a50077c0b7`、pin 内 442/443 记录齐（**443-reds 作对比基：18 行 + known 20 + 4 unread 沿用**）；起时无别的 promotion job；**批 43（1517+1498+1531，15:05 起编）并行**。预期新红 0/新崩溃 0/6 timeout 绿/旧红带着→自动发布，**develop=`a50077c0b7`**；批 43 与后续 docs 留 445。
-## 2027-01-02T16:20+08:00 批 43 落 `9afee603b6`；1487 旧枝存档删；1385 维持
+## 2027-01-02T15:14+08:00 批 43 落 `9afee603b6`；1487 旧枝存档删；1385 维持
 - **批 43 落 `9afee603b6`**（15:13:29；p1 `e830f6f5c2` + p2 `ec5c2edc4c`；含 1517 `3e889d105d`、1498 `37d055e7f8`、1531 `e4df203246`；另含守卫降基 `5990af4c4a`：`check-layer-includes` guard-count 6→3）；diff a500..9afee = 39 文件 +589/−444；moved 9431→9434 +3（1531 三新例）；**builds 1×317.0 s（>300 → D-118 记账：359 steps，compile 822.5 s CPU、ccache 295/68；头变动大项=1498 的 gir.h/static_expand.h/rule_templates 拆分+1531 type-walk 头；29/35 文件进构建）**；total 555.7 s；skipped 0。
 - **444 仍钉 `a50077c0b7` 在跑**（批 43 落点 `9afee603b6` 与后续 docs 留 445，不补跑）。
 - **1487 旧枝清理**：`lane/C-1216-1487-order-edge-pure` @ `d78b5fb167`（01-02 05:14，非 integration 祖先、无树、卡已闭、内容随 1431 重做落别处）→ 先建存档标签 `archive/C-1216-1487-order-edge-pure-d78b5fb167` 再删枝（无主无树，非他人在做）。

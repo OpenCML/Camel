@@ -538,22 +538,22 @@
 - **1537 + 1539**（不改 src、不用构建、用保留安装；1537 第二遍试编译、1539 参考页例子+训练循环四后端报损失；被 1531/1527 挡住的照实写挡在哪条）→ **先空下来的一条车道**（fact-query 1498 交回后、或 graph-fuse 1410 交回后；谁先绑谁得，两件一起）。
 - **1540、1542、1543** → **另一条空出车道**，同一人；**1542 先做**（`tensor.cml` 签名与实现对齐+签名页+参数落边核对），然后 1540（f64 `@`/`matmul`/`linear`）、1543（vmap 四规则）。现定：fact-query→1537+1539；graph-fuse→1537+1539（若未绑）否则 1542→1540→1543；tools-cleanup→1527（若被绑走则 1542→1540→1543）。1544 留队尾给下一个空出车道。顺序按谁先空谁先接，不打断手上活。
 
-## 2027-01-02T16:00+08:00 车道落位（D-0102-176）
+## 2027-01-02T14:56+08:00 车道落位（D-0102-176）
 - fact-query 已绑 **1537**（1539 一起做；两件不改 src、用保留安装）；graph-fuse 1410 交回后接 **1542→1540→1543**（1542 先，同一人；与 fact-query 对齐 `docs/reference/stdlib-tensor.cn.md` 与 `tensor.cml` 签名口径）；tools-cleanup 1513 复量后 → 1527；lane-refcount-c1b → 1544 后 1545。**grad-slow 只留求导**：1531→1529③→1541→1536③④→1538（不变）。1498 交回 `37d055e7f8` → 批 43。
 
-## 2027-01-02T16:30+08:00 1529③ 落地报告照准（full::<T> + like 族随输入）
+## 2027-01-02T15:16+08:00 1529③ 落地报告照准（full::<T> + like 族随输入）
 - grad-slow 报 1529③ 方案（换底 `372feb69a9`、树净、未动代码）：① `src/stdlib/tensor.cml` 加 `export native func full::<T>(shape: int[], value: T) => T[...] pure when is_numeric::<T>() from 'tensor:full'`、@example 移来；② `creation_ops.cpp` `full` resultDoc=`T[...]`+`elementFromCall`+`fullInfer` 取 `ctx.callElement()`、`OpDef.elementParam`（full=1）；③ `registry.cpp#resolveForCall` elementFromCall 分支补 `elementParam` 取 `norm[elementParam]`（`full([2],3)` 的 T 由声明推得、否则丢静态 extent；`resolveWith` 不变）；④ `gradient_ops.cpp` like 族仅 `resultDoc="T[...]"`；⑤ `signatures/tensor.cml` 删 full 行、like 族改 `::<T>`；⑥ `rulesets/jvp.cml` `jvp_zeros_like`/`jvp_ones_like` 泛化 `::<T> when is_float::<T>()`（切线 `dt: T[...]`、零 `dt * T(0.0)`；transpose 规则不动、vmap 无规则）；⑦ `scripts/stdlib-reference.mjs` EXCEPTIONS.parameter 加类 + `full (tensor:full)#parameter`（声明 value:T vs C++ 注册 value:number；否则 `--verify-ops` exception drift 退 1）；⑧ 依赖 float 的库调用已查。期望：`full([2],3)` int[2] 静态形状保留、`full([2],3.0)` float[2]、`full::<f32>([2],1.0)` f32[2]、`full::<f32>([2], v_float)` 拒、`full([2],true)` 拒；like 族随输入含 int；jvp like 族 f32/f16/bf16 起通、grad 不变。计划：tensor.plan +2、rulesets.plan +1、拒例、autodiff 整数叶子零；签名页重生成走 `docsgen/full-element-type`。
 - **裁：准**，附：EXCEPTIONS 只动那一处数据、当轮报决策者（否就回退该行）；**与 graph-fuse 1542 交叠**（同改 `tensor.cml`/`signatures/tensor.cml`/签名页）——先对齐文件、谁后落谁换底重生成签名页；R29/R30/-Changed NEW 0 vs 443/AST/guards/traces/merge-tree 对 `372feb69a9`；交回 seat-1 进批 44。
 ## 2027-01-02T15:19+08:00 关卡 C-1216-1537（372feb69a9）：只读第二遍试编译：Neural ODE 副本编译过、nvm/fvm/prl 跑完（jit 训练 300s 超时），标量 k 梯度四后端同（~1e-8）、theta 梯度恒 0 新卡 1546，固定 Theta 的 optim.update 报 ReturnNeedsConversion 新卡 1547；RL 剩甲7/丙3/甲5；智能体 with_timeout 缺（乙7/A4）、timed 5.33s 首断言失败、prl 总 5.81s；prob 停甲3/甲5；报告 D:\Temp\1537\report.md、草稿 D:\Temp\1537\work；无 commit。
 
 ## 2027-01-02T15:19+08:00 关卡 C-1216-1539（372feb69a9）：只读：check-doc-snippets 5/5 片段编译过、0 stale、0 pending；5 段×四后端 rc0 与页注释一致；训练循环四后端一致 2.8467→0.010582（末 0.010415，损失下降），nvm/fvm/jit/prl 墙钟 3.06/2.23/1.84/2.15s；页无错不改页、无 docsgen；缺 1540–1543 是代码缺口；报告 D:\Temp\1539\report.md。
 
-## 2027-01-02T16:45+08:00 1537/1539 交回（只读，无 commit）；1537 闭卡、1539 闭卡；新挡点转 1546/1547
+## 2027-01-02T15:18+08:00 1537/1539 交回（只读，无 commit）；1537 闭卡、1539 闭卡；新挡点转 1546/1547
 - **1539 闭卡**：`check-doc-snippets --pages docs/reference/stdlib-tensor.cn.md` 在 `372feb69a9` 页 → **5/5 camel 片段编译过、0 stale、0 pending**；5 段 × nvm/fvm/jit/prl 全 rc0、输出与页注释一致；**训练循环四后端一致：step0 2.8466812611909407 → step99 0.010581437521177905，末重算 0.010414974906104657（损失下降）**，墙钟 nvm 3.06/fvm 2.23/jit 1.84/prl 2.15s；**页无错、不改页、无 docsgen**；1540–1543 仍是代码缺口（已与 graph-fuse 对齐）。报告 `D:\Temp\1539\report.md`。
 - **1537 闭卡（只读第二遍试编译）**：Neural ODE 副本编译过、nvm/fvm/prl 跑完（**jit 训练 300s 超时**停在 iter 180 后）；标量 k 梯度四后端同（−1.5755074781 / exact −1.5755074685 / fdiff −1.5755074677）；**theta 梯度四后端恒 0、loss 200 轮恒 3.670560 → 新卡 1546**；固定形状 Theta 下 `optim.update<Theta,Theta>` 报 `ReturnNeedsConversion`（optim.cml:162，6 字段丢形状）→ **新卡 1547**；RL：去 vmap 的 with 后 `rollout` 得 `Step[?,?]` 不能标注 `Step[][]`（甲7），剩 `steps.obs` 取列（丙3）、元组赋值（甲5），未运行；智能体：`with_timeout` 缺（乙7/A4），临时删后四后端跑 `timed` 5.33s 首断言 `<1.6` 失败、prl 总 5.81s（nvm 5.73/fvm 5.78/jit 6.03/prl 5.81）；prob：修 `}!` 后停 GAP-2 甲3 `UnknownResource: rng`，main 停甲5；五处自写错按副本改；**1531/1527 未直接挡住任何一份**。报告 `D:\Temp\1537\report.md`、草稿 `D:\Temp\1537\work`。
 - **1546/1547 新卡（开在 defects，defects 名额满转 language）**：1546 未知步数循环反向对模型参数 theta 梯度恒 0；1547 固定形状结构体 Theta 的 `optim.update<Theta,Theta>` ReturnNeedsConversion；→ fact-query（闭卡后接）。
 
-## 2027-01-02T16:55+08:00 D-0102-179：1546 最要紧（先缩最小例）；jit 超时开 1548；full 例外表改注册
+## 2027-01-02T15:20+08:00 D-0102-179：1546 最要紧（先缩最小例）；jit 超时开 1548；full 例外表改注册
 - **1546（悄悄零梯度）只 fact-query 做，构建机排队排前**：① 先缩最小例——标量 k 梯度对、theta 梯度 0，差别在哪，逐项换掉（数组参数、结构体字段、经函数值传入、`loop … while` 里读捕获、`stop_gradient`、`->last` 之后），**一小时内报**缩到哪、差分值、**已发布版是否同样**；② 修时问两句：方向在哪一步丢的、那一步为什么没报拒绝；**"没有方向就当零"只有能证明该值与参数无关才可以给零，证明不了要点名拒绝**；同写法列齐一起改；③ 判据：四后端与有限差分一致、最小例进快层、再跑 `neural-ode` 副本看损失下降。
 - **jit 训练 300s 超时**（其余三后端跑完）：量编译 vs 执行各多少秒，另开卡 **C-1216-1548（language，排 1547 后）**。
 - **智能体 5.33s 没并行起来**与 `sleep` 写时钟有关、规则在等答复：先不动；`with_timeout` 也等它。
