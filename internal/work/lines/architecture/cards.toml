@@ -56,11 +56,6 @@ done = "fold_loop.cpp 与 `prelude::fold<` 前缀特例删净、无按名路径�
 after = ["C-1216-1411"]
 
 [[card]]
-id = "C-1216-1439"
-do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；Half 随 split 段（1434 后，补 copy 动作）；vmap 归 1424；1434 落前不动 jvp/split；内核动作面本车道统一加。"
-done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；split/jvp/Half 在 1434 落点后；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1385"
 do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
 done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
@@ -125,3 +120,9 @@ done = "三个 own* 字段没了；两 part 同形、总量并出；三检查读
 id = "C-1216-1519"
 do = "提交时的收尾（理顺链位、化掉没有等待的 gate、归位先后边）抽成一份，新旧两个提交面都调它（不照抄到新面）；new GraphDraftGroup::encode 的 commit 缺这套收尾：order-only gate 令 encode 报 GATE 无 sync 前驱；p6 在 split 的绕过随卡去掉。"
 done = "新旧两提交面同一份收尾；order-only gate 不再令 encode 报错；p6 在 split 的绕过（builder 不再写无 sync 等待 gate、stageSplitPullback 提交前自做三步）去掉；点名 + -Changed NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1554"
+do = "1439 余下两笔：① loop_to_each 半途失败整弃 + round_copy.h:41 换位图（一笔）；② split.cpp:1729 按规则右边图身份取（单独一笔）；若 1439-2 被整笔撤，按 1549 结论接。"
+done = "两笔各带读数：半途失败回退到尝试前、四计划/四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；split.cpp:1729 同形。"
+after = ["C-1216-1549"]
