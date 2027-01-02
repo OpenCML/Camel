@@ -1,8 +1,9 @@
 # C6 -- run the VAE showcase and compare it with the PyTorch counterpart.
 #
-# Generates the deterministic 2-D mixture and the epsilon file, runs both implementations on the
-# same arrays, checks the losses against the tolerances below, and writes RESULTS.md.  It exits
-# non-zero when a bound is exceeded, so the slow plan entry fails with it.
+# Generates the deterministic 2-D mixture, runs both implementations on the same arrays and on
+# the same keyed epsilons drawn from the shared seed, checks the losses against the tolerances
+# below, and writes RESULTS.md.  It exits non-zero when a bound is exceeded, so the slow plan
+# entry fails with it.
 
 from __future__ import annotations
 
@@ -22,13 +23,15 @@ from common.showcase_compare import (  # noqa: E402
 )
 
 TOL_INIT_LOSS = 1e-5
+TOL_FIRST_LOSS = 1e-5
 TOL_STEP_LOSS = 1e-2
 TOL_VAL_LOSS = 1e-2
 TOL_RECON = 1e-2
 
 PROFILES = {
-    "small": {"train": 1024, "val": 256, "steps": 200, "batch": 32, "lr": 0.005, "log_every": 20},
-    "standard": {"train": 1024, "val": 256, "steps": 1000, "batch": 32, "lr": 0.005, "log_every": 100},
+    "tiny": {"train": 64, "val": 32, "steps": 2, "batch": 16, "lr": 0.005, "log_every": 1, "seed": 7},
+    "small": {"train": 1024, "val": 256, "steps": 200, "batch": 32, "lr": 0.005, "log_every": 20, "seed": 7},
+    "standard": {"train": 1024, "val": 256, "steps": 1000, "batch": 32, "lr": 0.005, "log_every": 100, "seed": 7},
 }
 
 
@@ -38,7 +41,7 @@ def camel_executable(explicit: str | None) -> Path:
     return REPO / "out" / "latest" / "bin" / ("camel.exe" if sys.platform == "win32" else "camel")
 
 
-def prepare_data(data: Path, profile: dict) -> None:
+def prepare_data(data: Path, profile: dict, quiet: bool = False) -> None:
     result = run_command([
         sys.executable, str(HERE / "make_data.py"), "--out", str(data),
         "--train", str(profile["train"]), "--val", str(profile["val"]),
@@ -46,7 +49,8 @@ def prepare_data(data: Path, profile: dict) -> None:
     if result["exit"] != 0:
         sys.stderr.write(result["stdout"] + result["stderr"])
         raise SystemExit("make_data.py failed")
-    sys.stdout.write(result["stdout"])
+    if not quiet:
+        sys.stdout.write(result["stdout"])
 
 
 def camel_command(camel: Path, data: Path, profile: dict, passes: list[str]) -> list[str]:
@@ -58,6 +62,7 @@ def camel_command(camel: Path, data: Path, profile: dict, passes: list[str]) -> 
         "--arg", f"lr={profile['lr']}",
         "--arg", f"log_every={profile['log_every']}",
         "--arg", "threads=1",
+        "--arg", f"seed={profile['seed']}",
         *passes,
     ]
 
@@ -68,7 +73,7 @@ def torch_command(data: Path, profile: dict) -> list[str]:
         "--data", str(data),
         "--steps", str(profile["steps"]), "--batch", str(profile["batch"]),
         "--lr", str(profile["lr"]), "--log_every", str(profile["log_every"]),
-        "--threads", "1",
+        "--threads", "1", "--seed", str(profile["seed"]),
     ]
 
 
@@ -109,11 +114,24 @@ def main() -> int:
     parser.add_argument("--data", default=None)
     parser.add_argument("--results", default=None)
     parser.add_argument("--camel", default=None)
+    parser.add_argument("--camel-only", action="store_true",
+                        help="run only the Camel side on one back end and print its output")
+    parser.add_argument("--backend", default="std::nvm")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     data = Path(args.data or (HERE / "artifacts" / args.profile))
     results = Path(args.results or (HERE / "RESULTS.md"))
     camel = camel_executable(args.camel)
+
+    if args.camel_only:
+        prepare_data(data, profile, quiet=True)
+        print(f"c6 compare: profile={args.profile} train={profile['train']} val={profile['val']} "
+              f"steps={profile['steps']} batch={profile['batch']} lr={profile['lr']} "
+              f"log_every={profile['log_every']} threads=1 seed={profile['seed']}", flush=True)
+        camel_run = run_command(camel_command(camel, data, profile, [args.backend]), camel_env(REPO))
+        sys.stdout.write(camel_run["stdout"])
+        sys.stderr.write(camel_run["stderr"])
+        return 1 if camel_run["exit"] != 0 else 0
 
     prepare_data(data, profile)
     c = run_command(camel_command(camel, data, profile, ["std::macro", "std::nvm"]), camel_env(REPO))
@@ -135,6 +153,9 @@ def main() -> int:
     rows.append(("initial validation loss", cr["init_loss"], tr["init_loss"],
                  relative(cr["init_loss"], tr["init_loss"]), "1e-05 rel",
                  relative(cr["init_loss"], tr["init_loss"]) <= TOL_INIT_LOSS))
+    rows.append(("first logged training loss (step 0)", cr["steps"][0], tr["steps"].get(0, 0.0),
+                 relative(cr["steps"][0], tr["steps"].get(0, 0.0)), "1e-05 rel",
+                 relative(cr["steps"][0], tr["steps"].get(0, 0.0)) <= TOL_FIRST_LOSS))
     worst = max(cr["steps"], key=lambda step: relative(cr["steps"][step], tr["steps"].get(step, 0.0)))
     worst_rel = relative(cr["steps"][worst], tr["steps"].get(worst, 0.0))
     rows.append((f"training loss over the logged steps (worst: step {worst})",
@@ -158,9 +179,10 @@ def main() -> int:
     lines.append(f"- Camel: {version['stdout'].strip() or version['stderr'].strip()}")
     lines.append(f"- PyTorch: {__import__('torch').__version__}, Python {sys.version.split()[0]}, "
                  f"NumPy {__import__('numpy').__version__}")
-    lines.append(f"- command: `{' '.join([Path(sys.executable).name, *sys.argv])}`")
+    lines.append(f"- command: `python showcase/c6-vae/compare.py --profile {args.profile}`")
     lines.append(f"- profile: {args.profile}; {profile['steps']} steps, batch {profile['batch']}, "
-                 f"lr {profile['lr']}, threads 1; train {profile['train']}, val {profile['val']}")
+                 f"lr {profile['lr']}, threads 1; train {profile['train']}, val {profile['val']}; "
+                 f"eps seed {profile['seed']}")
     lines.append("")
     lines.append("## Agreement")
     lines.append("")
@@ -188,10 +210,12 @@ def main() -> int:
                  f"{cr['final_kl']:.9f} vs {tr['final_kl']:.9f}.")
     lines.append("")
     lines.append("Tolerance: the initial loss differs only by the order of the matrix products "
-                 "and the bias adds, hence 1e-05 relative.  Over the run the accumulated "
-                 "difference stays under 1e-02 relative on every logged loss, the final loss and "
-                 "the reconstruction error.  The two implementations are not bit-identical "
-                 "(design principles 8).")
+                 "and the bias adds, hence 1e-05 relative.  Both sides draw their epsilons from "
+                 "the same seed with the same keyed generator, so the first training step differs "
+                 "only in the same way and is held to 1e-05 relative too; a different draw shows "
+                 "up in that row.  Over the run the accumulated difference stays under 1e-02 "
+                 "relative on every logged loss, the final loss and the reconstruction error.  "
+                 "The two implementations are not bit-identical (design principles 8).")
     lines.append("")
     lines.append("## Code size (code lines by section)")
     lines.append("")

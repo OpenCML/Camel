@@ -1,0 +1,78 @@
+id = "showcase_c6_vae"
+order = 917
+tier = "fast"
+tags = ["feat", "showcase", "c6", "vae", "autoencoder"]
+
+# C6's fast-layer run: the example's own compare.py in `--camel-only` mode on the `tiny`
+# profile -- 64 synthetic training rows, 32 validation rows, two steps of Adam, batch 16, one
+# thread -- so the VAE draws its keyed epsilons, trains and validates on each of the four back
+# ends in well under a second.  The script generates its deterministic data with make_data.py and
+# prints only the Camel program's output.  The slow layer (perf/showcase_c6.plan.toml) is where
+# the numbers are compared with the PyTorch counterpart.
+
+[defaults]
+kind = "behavior"
+tool = "python"
+case = "../../../showcase/c6-vae/compare.py"
+
+[[tests]]
+name = "small"
+desc = "`compare.py --profile tiny --camel-only --backend <pass>`: the VAE draws its epsilons from the seed with the keyed normal, trains two steps on 64 synthetic rows and validates on 32 on each back end.  These are the readings of the two-step run: config steps=2 batch=16 lr=0.005 threads=1 seed=7 params=198 batches=4, init val_loss 10.966779590 recon 9.772624016 kl 1.194155574, step 0 loss 9.445352077, step 1 loss 8.907946706, trained val_loss 9.767691255 recon 8.780217171 kl 0.987474084.  Each printed loss is held to 1e-5 relative (about a hundred f32 ulps: the reparameterized samples and the KL go through exp and log, whose last digits are not promised equal across platforms; a different noise draw or a wrong learning rate moves a loss by orders of magnitude more); the config, the parameter count, the step numbers, the fall of both the step losses and the validation loss, and val_loss being exactly recon + kl are asserted."
+args = ["${case}", "--profile", "tiny", "--camel-only", "--backend", "${backend}", "--data", "${test_tmp}/c6-showcase-tiny"]
+backends = ["nvm", "fvm", "jit", "prl"]
+skip_unless = ["${python}", "-c", "import numpy"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+const header = /^c6 compare: profile=tiny train=64 val=32 steps=2 batch=16 lr=0.005 log_every=1 threads=1 seed=7$/.exec(lines[0])
+assert(header !== null, 'the compare header: ' + lines[0])
+const fields = {}
+const steps = []
+for (const line of lines.slice(1)) {
+  if (line.startsWith('c6 step=')) {
+    const step = /^c6 step=(\d+) loss=([0-9.]+)$/.exec(line)
+    assert(step !== null, 'the step line: ' + line)
+    steps.push(step)
+    continue
+  }
+  const ref = /^c6 (config|init|trained)(?: (.*))?$/.exec(line)
+  assert(ref !== null, 'unexpected stdout line: ' + line)
+  assert(fields[ref[1]] === undefined, 'two ' + ref[1] + ' lines')
+  fields[ref[1]] = ref[2] ?? ''
+}
+for (const name of ['config', 'init', 'trained']) {
+  assert(fields[name] !== undefined, 'no c6 ' + name + ' line')
+}
+assert(steps.length === 2, 'step readings: ' + steps.length)
+assert(steps[0][1] === '0' && steps[1][1] === '1', 'step readings out of order: ' + steps.map((x) => x[1]).join(', '))
+const config = /^steps=(\d+) batch=(\d+) lr=([0-9.]+) threads=(\d+) seed=(\d+) params=(\d+) batches=(\d+)$/.exec(fields.config)
+assert(config !== null, 'the config line: ' + fields.config)
+assert(config[1] === '2' && config[2] === '16' && config[3] === '0.005' && config[4] === '1' && config[5] === '7' && config[6] === '198' && config[7] === '4', 'the config: ' + fields.config)
+const close = (actual, expected, label) => {
+  assert(Number.isFinite(actual), label + ' is not a finite number')
+  const bound = Math.abs(expected) * 1e-5 + 1e-9
+  assert(Math.abs(actual - expected) <= bound, label + ' is ' + actual + ', recorded ' + expected + ' (bound ' + bound.toExponential(3) + ')')
+}
+close(Number(steps[0][2]), 9.445352077, 'step 0 loss')
+close(Number(steps[1][2]), 8.907946706, 'step 1 loss')
+assert(Number(steps[1][2]) < Number(steps[0][2]), 'the training loss did not fall from step 0 to step 1')
+const init = /^val_loss=([0-9.]+) recon=([0-9.]+) kl=([0-9.]+)$/.exec(fields.init)
+assert(init !== null, 'the init line: ' + fields.init)
+close(Number(init[1]), 10.966779590, 'initial validation loss')
+close(Number(init[2]), 9.772624016, 'initial reconstruction')
+close(Number(init[3]), 1.194155574, 'initial KL')
+assert(Math.abs(Number(init[1]) - (Number(init[2]) + Number(init[3]))) < 1e-6, 'initial val_loss is not recon + kl: ' + fields.init)
+const trained = /^steps=(\d+) seconds=([0-9.]+) val_loss=([0-9.]+) recon=([0-9.]+) kl=([0-9.]+)$/.exec(fields.trained)
+assert(trained !== null, 'the trained line: ' + fields.trained)
+assert(trained[1] === '2', 'trained steps: ' + trained[1])
+assert(Number(trained[2]) > 0 && Number(trained[2]) < 60, 'trained seconds: ' + trained[2])
+close(Number(trained[3]), 9.767691255, 'trained validation loss')
+close(Number(trained[4]), 8.780217171, 'trained reconstruction')
+close(Number(trained[5]), 0.987474084, 'trained KL')
+assert(Math.abs(Number(trained[3]) - (Number(trained[4]) + Number(trained[5]))) < 1e-6, 'trained val_loss is not recon + kl: ' + fields.trained)
+assert(Number(trained[3]) < Number(init[1]), 'the validation loss did not fall from ' + init[1] + ' to ' + trained[3])
+}
+"""

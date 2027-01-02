@@ -646,7 +646,7 @@ e3947d63ab0f6c2a ok showcase/c3-char-transformer/probes/14_jvp_call.cml
 29959e24c7bef209 ok showcase/c3-char-transformer/probes/16_layer_norm_dtype.cml
 af701a9fa0eeca52 ok showcase/c3-char-transformer/probes/17_draw_dtype.cml
 c66977b797b7e879 ok showcase/c3-char-transformer/probes/18_take_dtype.cml
-9b869091744e9f6e ok showcase/c6-vae/train.cml
+ea7e87b76733aaae ok showcase/c6-vae/train.cml
 9f70b248ecc7c9ac ok showcase/d4-mcts/search.cml
 dcc26fbf03742eb8 ok showcase/d4-mcts/selfplay.cml
 c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
