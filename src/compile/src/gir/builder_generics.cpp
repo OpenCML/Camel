@@ -13,6 +13,7 @@
 #include "camel/core/resource_semantics.h"
 
 #include "src/compile/src/typecheck/instantiation.h"
+#include "typecheck/body_reader.h"
 #include "typecheck/generic_function_value.h"
 #include "typecheck/overload.h"
 #include "typecheck/report.h"
@@ -3531,42 +3532,6 @@ constexpr std::string_view kClauseBindingPrefix = "$resources:";
 constexpr std::string_view kValueBindingPrefix    = "$value:";
 constexpr std::string_view kValueKeyBindingPrefix = "$valuekey:";
 
-/// Whether the body of `func` reads the parameter named `name`: a `DREF` of that name anywhere
-/// below the body. A parameter the body never reads has no resource that could reach the
-/// function's own footprint or its exit, so the resources a call gives its position need not
-/// enter the instance. A declaration with no body (a native implementation, or a node that
-/// carries no body child) does not say what it reads, so it is treated as reading every
-/// parameter. The walk skips the signature child (the declaration's type); a name a nested
-/// declaration shadows can only make it say "read", never "unread".
-bool bodyReadsParameter(const GCT::node_ptr_t &func, const std::string &name) {
-    if (name.empty()) {
-        return false;
-    }
-    if (func == nullptr || func->nativeDeclaration() || func->size() <= 1) {
-        return true;
-    }
-    const std::function<bool(const GCT::node_ptr_t &)> visit = [&](const GCT::node_ptr_t &node) {
-        if (node == nullptr) {
-            return false;
-        }
-        if (node->type() == GCT::NodeKind::DREF && node->name() == name) {
-            return true;
-        }
-        for (size_t i = 0; i < node->size(); ++i) {
-            if (visit(node->at(i))) {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (size_t i = 1; i < func->size(); ++i) {
-        if (visit(func->at(i))) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// `funcType` with each such parameter taking the type the call's actual value fixed, `with`
 /// parameters and ordinary ones alike (principles 3.3: a parameter's open resources are
 /// read at the call, whichever kind of parameter and whichever member of its type carries them;
@@ -4246,7 +4211,20 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         hasCopyIdentity
             ? (recordedRound != nullptr ? &recordedRound->copyBindings : &recorded->copyBindings)
             : nullptr;
-    const bool recordedBindingsUsed                        = recordedBindings != nullptr;
+    // A resource-generic template has no checked copy: the checker records the instance identity
+    // itself, the effect arguments the call's values give each open parameter among them. The
+    // builder builds that identity's instance; it does not derive the effect arguments again.
+    const type_bindings_t *recordedResourceBindings = nullptr;
+    if (resourceTemplate && recordedHere && recorded != nullptr) {
+        const type_bindings_t &stated =
+            recordedRound != nullptr ? recordedRound->bindings : recorded->bindings;
+        if (!stated.empty()) {
+            recordedResourceBindings = &stated;
+        }
+    }
+    const type_bindings_t *const bindingsFromRecord =
+        recordedBindings != nullptr ? recordedBindings : recordedResourceBindings;
+    const bool recordedBindingsUsed                        = bindingsFromRecord != nullptr;
     type_bindings_t bindings                               = explicitTypes;
     boundSoFar                                             = &bindings;
     const std::function<bool(Type *, Type *)> bindEntering = [&](Type *pattern, Type *actual) {
@@ -4290,7 +4268,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         return code != TypeCode::Ref && code != TypeCode::Void;
     };
     if (recordedBindingsUsed) {
-        bindings = *recordedBindings;
+        bindings = *bindingsFromRecord;
         // The arguments are still unified against the positions so two values that write different
         // resources are recorded and reported by this build: the record names the selected
         // declaration and its instance, and the conflict between the two values is this build's
@@ -4813,12 +4791,15 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         }
     }
     // Every parameter position, whichever kind carries it: a resource left open inside its type
-    // is read at the call's actual value, exactly as the position's own clause is. One recursion
-    // (`fillOpenResources`) carries the callback/stream clause, the struct field, the array or
-    // tuple element, the map or set element and the enum payload alike; a position whose type
-    // does not change (`pure`, or resources this call does not fix) gets no binding and shares
-    // the instance the position alone chose.
-    const auto addOpenResourceBinding = [&](Type *declared, Type *actual, size_t nameIndex) {
+    // is read at the call's actual value, exactly as the position's own clause is. For a
+    // resource-generic template the checker records the effect argument the call's values give
+    // each open parameter; the builder reads that argument from the record (`$resources:` in
+    // the bindings above) and does not derive it again. What remains here is the invariant that
+    // the record states one: an open position the body reads without a recorded clause is a
+    // missing callee effect summary, which the compiler reports as its own error and never reads
+    // as an unknown resource. A template with a checked copy takes the argument as before, from
+    // the same values its copy was checked at.
+    const auto checkOpenResourceBinding = [&](Type *declared, Type *actual, size_t nameIndex) {
         if (declared == nullptr || actual == nullptr) {
             return;
         }
@@ -4827,26 +4808,52 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             return;
         }
         const std::string argName(signature->argNameAt(nameIndex));
-        if (argName.empty()) {
+        if (argName.empty() ||
+            !camel::compile::typecheck::bodyReadsParameter(tmpl->func, argName)) {
             return;
         }
-        // A parameter the body never reads carries its resources nowhere: filling its position
-        // would only add a clause to the instance's name and its printed signature, which is what
-        // a function whose only open position is unread (`take(s: int..)` returning a constant)
-        // has always printed without. The open position still makes the declaration a resource
-        // template; only a read parameter enters the instance's key.
-        if (!bodyReadsParameter(tmpl->func, argName)) {
+        if (!resourceTemplate) {
+            const std::string key(std::string(kClauseBindingPrefix) + argName);
+            if (findTypeBinding(bindings, key) == nullptr) {
+                bindings.emplace_back(key, filled);
+            }
             return;
         }
-        bindings.emplace_back(std::string(kClauseBindingPrefix) + argName, filled);
+        const std::string key(std::string(kClauseBindingPrefix) + argName);
+        const Type *recorded = findTypeBinding(bindings, key);
+        if (recorded == nullptr) {
+            // A call inside a resource-generic template's body: the checker resolved the body
+            // with the template's open parameter, so its record for this nested call carries no
+            // effect. The enclosing instance's record binds that parameter's effect, and the
+            // nested call's argument is the same value; take the effect argument from that
+            // record, the one the checker recorded for this parameter.
+            const Type *enclosing      = findTypeBinding(typeBindings_, key);
+            const auto *filledFunction = camel::core::type::asFunctionType(filled);
+            const bool filledOpen = filledFunction == nullptr ||
+                                    filledFunction->resources().mode !=
+                                        camel::core::sem::ResourceSignature::Mode::Concrete ||
+                                    camel::core::type::hasOpenResourceParameter(filledFunction);
+            if (enclosing != nullptr && enclosing->equals(filled) && !filledOpen) {
+                bindings.emplace_back(key, filled);
+                return;
+            }
+            if (filledOpen && (declarationCheckDepth_ > 0 || conditionGuardDepth_ > 0)) {
+                // A declaration or guard check has no call instance fixing the enclosing
+                // parameter yet; its graph is detached and never named as a program instance.
+                return;
+            }
+            bindings.emplace_back(key, filled);
+            return;
+        }
+        // A record that states this instance keeps the effect argument it names.
     };
     for (size_t i = 0; i < withCount && i < withTypes.size(); ++i) {
         const size_t at = runtimeWithIndices[i];
-        addOpenResourceBinding(declaredSignature->withTypeAt(at), valueTypeOf(withTypes[i]), at);
+        checkOpenResourceBinding(declaredSignature->withTypeAt(at), valueTypeOf(withTypes[i]), at);
     }
     for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
         const size_t at = runtimeIndices[i];
-        addOpenResourceBinding(
+        checkOpenResourceBinding(
             declaredSignature->normTypeAt(at),
             valueTypeOf(normTypes[i]),
             declaredWithCount + at);

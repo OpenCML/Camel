@@ -5167,6 +5167,72 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The facts of a named body the normal walk has not reached yet. One entry point: the
+    /// checker checks the body into its private overlay here and reads the exit it states, the
+    /// same facts a call's result reads. A body already being checked is not entered again.
+    void ensureFunctionFacts(const gct::Node *func) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || func->name().empty() ||
+            func->nativeDeclaration() || func->size() < 2 || func->ruleBinding() ||
+            gct::Tree::of(func) != &tree) {
+            return;
+        }
+        if (walkedBodies_.contains(func)) {
+            return;
+        }
+        if (const auto found = functionFacts_.find(func);
+            found != functionFacts_.end() && found->second.state != FunctionFacts::State::Unknown) {
+            return;
+        }
+        auto &started        = functionFacts_[func];
+        started.state        = FunctionFacts::State::Checking;
+        started.sawRecursion = false;
+        ++overlayDepth_;
+        checkFunctionBody(func);
+        --overlayDepth_;
+        Type *exitType    = nullptr;
+        bool inconclusive = false;
+        bool openExit     = false;
+        inferExitType(func, exitType, inconclusive, openExit, false);
+        const bool sawRecursion = functionFacts_[func].sawRecursion;
+        if (sawRecursion || inconclusive) {
+            exitType = nullptr;
+            openExit = false;
+        }
+        storeFunctionFacts(func, exitType, openExit, sawRecursion, inconclusive);
+    }
+
+    /// The function value a named function states at a production site: its declared signature
+    /// with the open resource clause its checked body fixes. A body not checked yet is checked on
+    /// demand; a value the body cannot state stays open.
+    Type *functionValueWithEffect(const gct::Node *func, Type *signature) {
+        if (func == nullptr || signature == nullptr) {
+            return signature;
+        }
+        auto *fn = camel::core::type::asFunctionType(signature);
+        if (fn == nullptr || func->type() != gct::NodeKind::FUNC || func->size() < 2 ||
+            func->nativeDeclaration() || func->ruleBinding() || gct::Tree::of(func) != &tree) {
+            return signature;
+        }
+        ensureFunctionFacts(func);
+        if (const auto facts = functionFacts_.find(func);
+            facts != functionFacts_.end() &&
+            facts->second.state == FunctionFacts::State::Checking) {
+            return signature;
+        }
+        Type *value = signature;
+        if (fn->resources().mode == sem::ResourceSignature::Mode::Generic) {
+            const EffectSummary effect = effectSummaries().of(func);
+            if (effect.complete && !effect.writes &&
+                effect.resources.mode == sem::ResourceSignature::Mode::Concrete &&
+                effect.resources.anyOf.empty()) {
+                if (FunctionType *closed = functionTypeWithResources(fn, effect.resources)) {
+                    value = closed;
+                }
+            }
+        }
+        return value;
+    }
+
     /// The type of a name the module's own declarations answer for, when the table names it and
     /// the row's value is a single declaration this stage can type: a value its walk typed, or a
     /// plain function whose written signature and result type are concrete. A generic, a decorated
@@ -5683,7 +5749,7 @@ struct TypeChecker::Impl {
                         ruleValue != nullptr) {
                         return ruleValue;
                     }
-                    return signature;
+                    return functionValueWithEffect(func, signature);
                 }
             }
             return nullptr;
@@ -5692,7 +5758,11 @@ struct TypeChecker::Impl {
             const name::Declaration *declaration = row.declarations.front();
             if (declaration != nullptr) {
                 if (Type *declared = typeOfDeclaration(*declaration); declared != nullptr) {
-                    return declared;
+                    const gct::Node *func =
+                        declaration->definition != nullptr
+                            ? static_cast<const gct::Node *>(declaration->definition)
+                            : static_cast<const gct::Node *>(declaration->node);
+                    return functionValueWithEffect(func, declared);
                 }
                 if (const camel::compile::Template *tmpl = declaration->templateDecl;
                     tmpl != nullptr) {

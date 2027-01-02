@@ -156,63 +156,113 @@ class EffectSummaries {
         return index < link->size() ? link->at(index) : nullptr;
     }
 
-    Cell cellOf(const Walk &walk, const gct::Node *arg) const {
-        if (arg == nullptr) {
-            return Cell::Unknown;
+    static const gct::Node *initializerOf(const gct::Node *declaration) {
+        if (declaration == nullptr || declaration->type() != gct::NodeKind::VARI) {
+            return nullptr;
         }
-        if (arg->type() == gct::NodeKind::DATA) {
-            // A value written at the call has no cell that outlives it.
-            return Cell::Local;
+        for (size_t i = 0; i < declaration->size(); ++i) {
+            const gct::Node *child = declaration->at(i);
+            if (child != nullptr && child->type() != gct::NodeKind::TYPE) {
+                return child;
+            }
         }
-        if (arg->type() != gct::NodeKind::DREF) {
-            return Cell::Unknown;
-        }
-        const gct::TypedTree::TypedNode *record =
-            detail::recordOf(tree_, arg, recordLookup_, recordContext_);
-        if (record == nullptr) {
-            return Cell::Unknown;
-        }
-        if (record->binding.kind == gct::TypedTree::Binding::Kind::None) {
-            // A name of the module: writing it is a write of state outside the body.
-            return Cell::Outer;
-        }
-        const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
-        if (declared == nullptr) {
-            return Cell::Unknown;
-        }
-        if (declared == walk.function || walk.declared.contains(declared)) {
-            return Cell::Local;
-        }
-        return Cell::Outer;
+        return nullptr;
     }
 
-    /// The runtime parameter index of the function `ownType` whose name `value` writes, or -1
-    /// when the value is not one of the function's own parameters. Only a parameter is named in a
-    /// summary: the caller's value at that position is the one the call binds.
+    Cell cellOf(const Walk &walk, const gct::Node *arg) const {
+        for (int steps = 0; arg != nullptr && steps < 8; ++steps) {
+            if (arg->type() == gct::NodeKind::DATA) {
+                // A value written at the call has no cell that outlives it.
+                return Cell::Local;
+            }
+            while (arg->type() == gct::NodeKind::CAST && !arg->empty()) {
+                arg = arg->at(0);
+            }
+            if (arg->type() != gct::NodeKind::DREF) {
+                return Cell::Unknown;
+            }
+            const gct::TypedTree::TypedNode *record =
+                detail::recordOf(tree_, arg, recordLookup_, recordContext_);
+            if (record == nullptr) {
+                return Cell::Unknown;
+            }
+            if (record->binding.kind == gct::TypedTree::Binding::Kind::None) {
+                // A name of the module: writing it is a write of state outside the body.
+                return Cell::Outer;
+            }
+            const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
+            if (declared == nullptr) {
+                return Cell::Unknown;
+            }
+            if (declared == walk.function) {
+                // An own parameter's cell is the caller's value bound at that position.
+                return Cell::Local;
+            }
+            if (walk.declared.contains(declared)) {
+                // A local name it declared: an alias follows the value it was bound to, while a
+                // cell it made itself is the body's own.
+                if (const gct::Node *source = initializerOf(declared); source != nullptr) {
+                    arg = source;
+                    continue;
+                }
+                return Cell::Local;
+            }
+            return Cell::Outer;
+        }
+        return Cell::Unknown;
+    }
+
+    /// The runtime parameter index of the function's own parameter that `value` names, directly or
+    /// through a chain of local aliases, or -1 when it names no own parameter. Only a parameter is
+    /// named in a summary: the caller's value at that position is the one the call binds.
     int ownParameterIndex(const Walk &walk, const gct::Node *value) const {
         const camel::core::type::FunctionType *ownType = walk.ownType;
         if (value == nullptr || ownType == nullptr) {
             return -1;
         }
-        while (value->type() == gct::NodeKind::CAST && !value->empty()) {
-            value = value->at(0);
+        const gct::Node *name = nullptr;
+        for (int steps = 0; value != nullptr && steps < 8; ++steps) {
+            while (value->type() == gct::NodeKind::CAST && !value->empty()) {
+                value = value->at(0);
+            }
+            if (value->type() != gct::NodeKind::DREF) {
+                return -1;
+            }
+            const gct::TypedTree::TypedNode *record =
+                detail::recordOf(tree_, value, recordLookup_, recordContext_);
+            if (record == nullptr) {
+                return -1;
+            }
+            const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
+            if (record->binding.kind == gct::TypedTree::Binding::Kind::Parameter &&
+                declared == walk.function) {
+                name = value;
+                break;
+            }
+            if (record->binding.kind != gct::TypedTree::Binding::Kind::Local &&
+                record->binding.kind != gct::TypedTree::Binding::Kind::Variable) {
+                return -1;
+            }
+            if (declared == nullptr || !walk.declared.contains(declared)) {
+                return -1;
+            }
+            const gct::Node *source = initializerOf(declared);
+            if (source == nullptr) {
+                return -1;
+            }
+            value = source;
         }
-        if (value->type() != gct::NodeKind::DREF) {
+        if (name == nullptr) {
             return -1;
         }
-        const gct::TypedTree::TypedNode *record =
-            detail::recordOf(tree_, value, recordLookup_, recordContext_);
-        if (record == nullptr || record->binding.kind != gct::TypedTree::Binding::Kind::Parameter) {
-            return -1;
-        }
-        const std::string &name = value->name();
-        int runtimeIndex        = 0;
-        const size_t withCount  = ownType->withTypesCount();
+        const std::string &written = name->name();
+        int runtimeIndex           = 0;
+        const size_t withCount     = ownType->withTypesCount();
         for (size_t i = 0; i < withCount; ++i) {
             if (ownType->withIsConstasAt(i)) {
                 continue;
             }
-            if (i < ownType->argNamesCount() && ownType->argNameAt(i) == name) {
+            if (i < ownType->argNamesCount() && ownType->argNameAt(i) == written) {
                 return runtimeIndex;
             }
             ++runtimeIndex;
@@ -222,7 +272,7 @@ class EffectSummaries {
                 continue;
             }
             const size_t at = withCount + i;
-            if (at < ownType->argNamesCount() && ownType->argNameAt(at) == name) {
+            if (at < ownType->argNamesCount() && ownType->argNameAt(at) == written) {
                 return runtimeIndex;
             }
             ++runtimeIndex;
@@ -351,6 +401,13 @@ class EffectSummaries {
                         taken.params.push_back(mapped);
                     }
                 }
+                continue;
+            }
+            const int own = ownParameterIndex(walk, arg);
+            if (own >= 0) {
+                sem::ResourceSignature::ParamUse mapped = use;
+                mapped.index                            = static_cast<uint8_t>(own);
+                taken.params.push_back(mapped);
                 continue;
             }
             switch (cellOf(walk, arg)) {
