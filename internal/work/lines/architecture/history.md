@@ -849,3 +849,12 @@
 ## 2027-01-02T15:55+08:00 1439 关（1439-2 已落批 41）；余下两笔开 1554（after 1549）；若 1439-2 被整笔撤则重做另开卡
 - 提醒"枝已合入、卡还开着：C-1216-1439"：1439-2 枝 lane/C-1216-1439-2@40681a3f4b 已落批 41 → **1439 于 40681a3f4b 关**（结果：1439-2 已落批 41；余下另开）。**注意**：1439-2 是 1549（444 两例新崩溃）的归因对象，16:30 前无把握修则由决策者定整笔撤回；**若被撤，1439-2 的内容重做另开卡**。
 - 新卡 **C-1216-1554**（architecture，after 1549）：1439 余下两笔——① loop_to_each 半途失败整弃 + ound_copy.h:41 换位图（一笔）；② split.cpp:1729 按规则右边图身份取（单独一笔）。S2/S3 归 1448（另卡）。
+## 2027-01-02T16:16+08:00 关卡 C-1216-1498（37d055e7f8）：1498 已落批 43（37d055e7f8）；无余步
+
+## 2027-01-02T16:16+08:00 关卡 C-1216-1517（3e889d105d）：1517 已落批 43（3e889d105d）；无余步
+
+## 2027-01-02T16:16+08:00 提醒处理：1498/1517/1531 关（批 43）；1385 过 12h 维持四问判定、催 fmt 报 1491② ETA；1549 撤回放行
+- **关三卡**（批 43 9afee603b6 已合入）：1498 37d055e7f8、1517 3e889d105d、1531 4df203246；余下新例已另卡 1544/1545（c1b）。
+- **1385 提醒（15h、超 12h 上限）**：维持 13:07/13:4x 四问判定——还在做（等 1491② 落点后换底+解冲突+重取读数）、被 1491② 挡、不丢、不作废 → **不排批、不合、不删**；已催 fmt 报 1491② 现况（second5 $resources、BodyReader 删进度、LeNet 时长、还差什么+ETA）；落点出来立即换底。合并位不必按"没进队列"处理。
+- **1549 撤回放行**：p6 读数齐（四后端直跑 rq3 两例 rc=0 同 443 值、-Changed fast 1473=755/1/712 唯一红 	ranspose_loop_condition_reads_state 既存 NEW 0、enchmarks/smoke 39/0/0 四后端、GRU pass、slow modules.autodiff/benchmark_gradients_vs_torch 与 443/S1 基线同红既存）→ seat-1 立即单独成批落 290465e69a，落点报 seat-2 起 445。归因：闭包程序表条目图 A/B 不一致（ulesets.transpose::last_axis_first #248 程序持 A、表条目 B；FVM whole-table 编 B → heldSame=0 → 守卫）；责任窗＝1439-2 三笔。
+- **850 暂不落**：reds-448 在 9e8025 同树 ASAN 3/3 挖出 850 自身确定性 UAF（unFaultBoundaryNested 持 owSitesAtPc span、compileLate 追加 ownRowSites_ 扩容悬垂；RowSite 由其首笔 441f250131 引入；两例时红时绿 ~50%：comprehension_context.expected_delivery_loop.fvm、graph_describe.no_op_edit_returns_original.jit；基线/旧 install 全绿）→ 卡 **1558**（修 UAF，reds-448；枝 lane/C-1216-1558-row-site-uaf 从 c1b 换底后的 65557b7200 起）+ **1557**（3 新红，查同根）；修后 c1b 叠栈换底到撤回落点重取再交；c1b 继续 1544。
