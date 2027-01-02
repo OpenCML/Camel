@@ -78,9 +78,11 @@
 # rerun is allowed and appends to it, because a move is expected to be resumed. Keep the list
 # outside the cleanup roots (for example under `~/camel-work/cleanup-lists/`).
 #
-# Test hooks (read only by `--self-test`; not an interface): `HOST_CLEANUP_LIST_TEST_CORRUPT_COPY=1`
-# appends to the copy before it is verified, and `HOST_CLEANUP_LIST_TEST_STOP_AFTER=copy|mv|link`
-# exits 4 at that step, leaving the intermediate state a rerun is meant to finish.
+# Test hooks (read only by `--self-test`; not an interface):
+# `HOST_CLEANUP_LIST_TEST_CORRUPT_COPY=1` appends to the copy before it is verified,
+# `HOST_CLEANUP_LIST_TEST_CORRUPT_SAME_SIZE=1` overwrites one byte of the copy without changing
+# its size, and `HOST_CLEANUP_LIST_TEST_STOP_AFTER=copy|mv|link` exits 4 at that step, leaving the
+# intermediate state a rerun is meant to finish.
 #
 # Usage:
 #   host-cleanup-list.sh [--list] [--home DIR] [--tmp-root DIR] LISTFILE
@@ -159,7 +161,7 @@ hc_manifest() {
                     size=${f##*$'\t'}
                     f=${f%$'\t'*}
                     printf 'F\t%s\t%s\t' "$f" "$size"
-                    sha256sum -- "$f" 2>/dev/null | awk '{print $1}'
+                    sha256sum -- "$name/$f" 2>/dev/null | awk '{print $1}'
                 done
         )
     else
@@ -313,7 +315,7 @@ hc_check_target() {
 # before verification; nothing else reads it.
 HC_MOVE_ERR=''
 hc_copy_verify() {
-    local src=$1 final=$2 parent base partial
+    local src=$1 final=$2 parent base partial same_file
     parent=$(dirname -- "$final")
     base=$(basename -- "$final")
     partial="$parent/.partial-$base.$$"
@@ -328,6 +330,14 @@ hc_copy_verify() {
             printf 'corrupted copy\n' >> "$partial/.corrupt" 2>/dev/null || true
         else
             printf 'corrupted copy\n' >> "$partial" 2>/dev/null || true
+        fi
+    fi
+    if [ "${HOST_CLEANUP_LIST_TEST_CORRUPT_SAME_SIZE:-}" = 1 ]; then
+        if [ -d "$partial" ]; then
+            same_file=$(find "$partial" -type f -print -quit 2>/dev/null)
+            [ -n "$same_file" ] && printf 'X' | dd of="$same_file" bs=1 seek=0 conv=notrunc 2>/dev/null || true
+        else
+            printf 'X' | dd of="$partial" bs=1 seek=0 conv=notrunc 2>/dev/null || true
         fi
     fi
     if ! hc_same "$src" "$partial"; then
@@ -1038,6 +1048,32 @@ hc_selftest() {
     [ "$rc" = 0 ] && pass '23d a pack whose target name holds another pack moves (rc=0)' || bad '23d pack name reuse rc=0' "rc=$rc out=$out"
     [ -L "$RPK2" ] && [ "$(cat "$C/readings/$(basename -- "$RPK2")" 2>/dev/null)" = 'reused pack' ] && pass '23e the target now holds the source pack bytes' || bad '23e pack name reuse content'
     want '23f the record has the MOVED line' "$(cat "$L23B.moved.tsv" 2>/dev/null)" "MOVED${TAB}$RPK2${TAB}$C/readings/$(basename -- "$RPK2")"
+
+    # --- 24. a directory's files are compared by content hash, not only by size --------------------
+    mkdir -p "$R/hash-dir/sub" "$R/hash-dir-other/sub"
+    printf 'aaaa' > "$R/hash-dir/sub/f"
+    printf 'bbbb' > "$R/hash-dir/g"
+    printf 'cccc' > "$R/hash-dir-other/sub/f"
+    printf 'dddd' > "$R/hash-dir-other/g"
+    if hc_manifest "$R/hash-dir" | awk -F"$TAB" '$1 == "F" { n++; if (length($4) != 64 || $4 !~ /^[0-9a-f]+$/) bad = 1 } END { exit !(n == 2 && !bad) }'; then
+        pass '24a every regular file in a directory manifest carries a 64-hex digest'
+    else
+        bad '24a directory manifest file digests'
+    fi
+    sig_a=$(hc_signature "$R/hash-dir")
+    sig_b=$(hc_signature "$R/hash-dir-other")
+    if [ "$sig_a" != "$sig_b" ]; then
+        pass '24b two directories with equal names and sizes but different file contents have different signatures'
+    else
+        bad '24b same-size content change signature' "sig=$sig_a"
+    fi
+    L24=$T/list-move-hash-dir.txt
+    printf '%s\n' "$R/hash-dir" > "$L24"
+    out=$(HOST_CLEANUP_LIST_TEST_CORRUPT_SAME_SIZE=1 bash "$S" --home "$H" --tmp-root "$TR" --move --target "$C" "$L24" 2>&1); rc=$?
+    [ "$rc" = 1 ] && pass '24c a copy whose same-size file content differs fails the run' || bad '24c same-size mismatch rc=1' "rc=$rc out=$out"
+    want '24d it says the copy does not match the source' "$out" 'does not match the source'
+    [ -d "$R/hash-dir" ] && [ ! -L "$R/hash-dir" ] && pass '24e the original is still a real directory' || bad '24e original stays'
+    [ ! -e "$C/tmp/hash-dir" ] && pass '24f no target copy with the final name is kept' || bad '24f no final copy'
 
     chmod -R u+w "$T" 2>/dev/null
     rm -rf "$T" 2>/dev/null
