@@ -139,130 +139,140 @@ sumOverRounds(WalkContext &ctx, gc_node_ref_t array, Type *elemType, gc_node_ref
     const gc_node_ref_t len = operOf(ctx, Type::Int64(), camel::core::uri::StructLenArr, {array});
     const gc_node_ref_t empty =
         operOf(ctx, Type::Bool(), camel::core::uri::EqualsInt64, {len, zeroIndex});
-    rt::BranchScope<decltype(draft)> branch(draft);
-    const uint32_t outer    = draft.insertRegion();
-    const uint32_t emptyArm = branch.addArm(outer);
-    draft.setInsertRegion(outer);
-    branch.setArmResult(emptyArm, zero);
-    const uint32_t treeArm = branch.addArm(outer);
-    draft.setInsertRegion(treeArm);
-    const gc_node_ref_t round =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-    const gc_node_ref_t loop = draft.addLoopNode(
-        rt::GCLoopBody{.kind = camel::core::LoopKind::While, .collectionCount = 0},
-        arrayType);
-    draft.setNormInputs(loop, std::span<const gc_node_ref_t>(&array, 1));
-    const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, treeArm, loop, 0);
-    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::LoopBody, treeArm, loop, 1);
-    draft.setInsertRegion(condRegion);
-    const gc_node_ref_t condLayer =
-        draft.addPortNode(arrayType, draft.allocateRuntimeSlot(arrayType));
-    draft.setRegionPorts(condRegion, std::span<const gc_node_ref_t>(&condLayer, 1));
-    draft.setRegionParams(
-        condRegion,
-        FunctionType::create(
-            camel::core::type::param_vec_t{},
-            camel::core::type::param_vec_t{{arrayType, false}},
-            Type::Void()));
-    const gc_node_ref_t condLen =
-        operOf(ctx, Type::Int64(), camel::core::uri::StructLenArr, {condLayer});
-    const gc_node_ref_t cond =
-        operOf(ctx, Type::Bool(), camel::core::uri::GreaterThanOrEqualInt64, {condLen, two});
-    draft.setRegionResult(condRegion, cond);
-    draft.setInsertRegion(bodyRegion);
-    const gc_node_ref_t bodyLayer =
-        draft.addPortNode(arrayType, draft.allocateRuntimeSlot(arrayType));
-    draft.setRegionPorts(bodyRegion, std::span<const gc_node_ref_t>(&bodyLayer, 1));
-    draft.setRegionParams(
-        bodyRegion,
-        FunctionType::create(
-            camel::core::type::param_vec_t{},
-            camel::core::type::param_vec_t{{arrayType, false}},
-            Type::Void()));
-    const gc_node_ref_t bodyLen =
-        operOf(ctx, Type::Int64(), camel::core::uri::StructLenArr, {bodyLayer});
-    const gc_node_ref_t half =
-        operOf(ctx, Type::Int64(), camel::core::uri::DivideInt64, {bodyLen, two});
-    const gc_node_ref_t indices = operOf(
-        ctx,
-        ArrayType::create(Type::Int64()),
-        camel::core::uri::RangeInts,
-        {zeroIndex, half, one});
-    const gc_node_ref_t pairs = draft.addEachNode(
-        rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
-        ArrayType::create(elemType));
-    draft.setNormInputs(pairs, std::span<const gc_node_ref_t>(&indices, 1));
-    const uint32_t eachRegion = draft.addRegion(rt::GCRegionKind::EachBody, bodyRegion, pairs, 0);
-    draft.setInsertRegion(eachRegion);
-    const gc_node_ref_t pairRound =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-    draft.setRegionPorts(eachRegion, std::span<const gc_node_ref_t>(&pairRound, 1));
-    draft.setRegionParams(
-        eachRegion,
-        FunctionType::create(
-            camel::core::type::param_vec_t{},
-            camel::core::type::param_vec_t{{Type::Int64(), false}},
-            Type::Void()));
-    const gc_node_ref_t twice =
-        operOf(ctx, Type::Int64(), camel::core::uri::MultiplyInt64, {pairRound, two});
-    const gc_node_ref_t lhs = operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, twice});
-    const gc_node_ref_t rhsIndex =
-        operOf(ctx, Type::Int64(), camel::core::uri::AddInt64, {twice, one});
-    const gc_node_ref_t rhs =
-        operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, rhsIndex});
-    const gc_node_ref_t part = sumOfCotangents(ctx, elemType, lhs, rhs);
-    if (part == rt::kInvalidNodeRef) {
-        // No addition for this cotangent space: the walk has recorded it, and the member refuses
-        // with the cause it names. The whole draft goes with the refusal.
-        branch.discard();
-        draft.setInsertRegion(outer);
-        return rt::kInvalidNodeRef;
-    }
-    draft.setRegionResult(eachRegion, part);
-    draft.setInsertRegion(bodyRegion);
-    const gc_node_ref_t pairCount =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-    {
-        const std::array<gc_node_ref_t, 2> pairWith{part, pairCount};
-        draft.setWithInputs(pairs, pairWith);
-    }
-    const gc_node_ref_t rem =
-        operOf(ctx, Type::Int64(), camel::core::uri::ModuloInt64, {bodyLen, two});
-    const gc_node_ref_t odd = operOf(ctx, Type::Bool(), camel::core::uri::EqualsInt64, {rem, one});
-    const gc_node_ref_t lastIndex =
-        operOf(ctx, Type::Int64(), camel::core::uri::SubInt64, {bodyLen, one});
-    const gc_node_ref_t last =
-        operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, lastIndex});
-    // `append` takes the array as its norm input and the value to add as its `with` input, the way
-    // the builder writes a repeated append.
-    const gc_node_ref_t appended =
-        operOf(ctx, arrayType, camel::core::uri::StructAppendArr, {pairs});
-    draft.setWithInputs(appended, std::span<const gc_node_ref_t>(&last, 1));
-    rt::BranchScope<decltype(draft)> oddBranch(draft);
-    const uint32_t oddOuter = draft.insertRegion();
-    const uint32_t oddArm   = oddBranch.addArm(oddOuter);
-    draft.setInsertRegion(oddArm);
-    draft.setInsertRegion(oddOuter);
-    oddBranch.setArmResult(oddArm, appended);
-    const uint32_t evenArm = oddBranch.addArm(oddOuter);
-    draft.setInsertRegion(evenArm);
-    draft.setInsertRegion(oddOuter);
-    oddBranch.setArmResult(evenArm, pairs);
-    const gc_node_ref_t next = oddBranch.finishBranch(arrayType, odd);
-    draft.setInsertRegion(bodyRegion);
-    draft.setRegionResult(bodyRegion, next);
-    {
-        const std::array<gc_node_ref_t, 3> loopWith{
-            draft.region(bodyRegion).result,
-            draft.region(condRegion).result,
-            round};
-        draft.setWithInputs(loop, loopWith);
-    }
-    draft.setInsertRegion(treeArm);
-    const gc_node_ref_t top = operOf(ctx, elemType, camel::core::uri::IndexArr, {loop, zeroIndex});
-    draft.setInsertRegion(outer);
-    branch.setArmResult(treeArm, top);
-    return branch.finishBranch(elemType, empty);
+    const uint32_t outer = draft.insertRegion();
+    return ctx.transaction->pick(
+        rt::At{.region = outer},
+        empty,
+        2,
+        [&](size_t arm, const rt::At &armAt) -> gc_node_ref_t {
+            if (arm == 0) {
+                return zero;
+            }
+            const uint32_t treeArm = armAt.region;
+            draft.setInsertRegion(treeArm);
+            const gc_node_ref_t round =
+                draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            const gc_node_ref_t loop = draft.addLoopNode(
+                rt::GCLoopBody{.kind = camel::core::LoopKind::While, .collectionCount = 0},
+                arrayType);
+            draft.setNormInputs(loop, std::span<const gc_node_ref_t>(&array, 1));
+            const uint32_t condRegion =
+                draft.addRegion(rt::GCRegionKind::LoopCond, treeArm, loop, 0);
+            const uint32_t bodyRegion =
+                draft.addRegion(rt::GCRegionKind::LoopBody, treeArm, loop, 1);
+            draft.setInsertRegion(condRegion);
+            const gc_node_ref_t condLayer =
+                draft.addPortNode(arrayType, draft.allocateRuntimeSlot(arrayType));
+            draft.setRegionPorts(condRegion, std::span<const gc_node_ref_t>(&condLayer, 1));
+            draft.setRegionParams(
+                condRegion,
+                FunctionType::create(
+                    camel::core::type::param_vec_t{},
+                    camel::core::type::param_vec_t{{arrayType, false}},
+                    Type::Void()));
+            const gc_node_ref_t condLen =
+                operOf(ctx, Type::Int64(), camel::core::uri::StructLenArr, {condLayer});
+            const gc_node_ref_t cond = operOf(
+                ctx,
+                Type::Bool(),
+                camel::core::uri::GreaterThanOrEqualInt64,
+                {condLen, two});
+            draft.setRegionResult(condRegion, cond);
+            draft.setInsertRegion(bodyRegion);
+            const gc_node_ref_t bodyLayer =
+                draft.addPortNode(arrayType, draft.allocateRuntimeSlot(arrayType));
+            draft.setRegionPorts(bodyRegion, std::span<const gc_node_ref_t>(&bodyLayer, 1));
+            draft.setRegionParams(
+                bodyRegion,
+                FunctionType::create(
+                    camel::core::type::param_vec_t{},
+                    camel::core::type::param_vec_t{{arrayType, false}},
+                    Type::Void()));
+            const gc_node_ref_t bodyLen =
+                operOf(ctx, Type::Int64(), camel::core::uri::StructLenArr, {bodyLayer});
+            const gc_node_ref_t half =
+                operOf(ctx, Type::Int64(), camel::core::uri::DivideInt64, {bodyLen, two});
+            const gc_node_ref_t indices = operOf(
+                ctx,
+                ArrayType::create(Type::Int64()),
+                camel::core::uri::RangeInts,
+                {zeroIndex, half, one});
+            const gc_node_ref_t pairs = draft.addEachNode(
+                rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
+                ArrayType::create(elemType));
+            draft.setNormInputs(pairs, std::span<const gc_node_ref_t>(&indices, 1));
+            const uint32_t eachRegion =
+                draft.addRegion(rt::GCRegionKind::EachBody, bodyRegion, pairs, 0);
+            draft.setInsertRegion(eachRegion);
+            const gc_node_ref_t pairRound =
+                draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            draft.setRegionPorts(eachRegion, std::span<const gc_node_ref_t>(&pairRound, 1));
+            draft.setRegionParams(
+                eachRegion,
+                FunctionType::create(
+                    camel::core::type::param_vec_t{},
+                    camel::core::type::param_vec_t{{Type::Int64(), false}},
+                    Type::Void()));
+            const gc_node_ref_t twice =
+                operOf(ctx, Type::Int64(), camel::core::uri::MultiplyInt64, {pairRound, two});
+            const gc_node_ref_t lhs =
+                operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, twice});
+            const gc_node_ref_t rhsIndex =
+                operOf(ctx, Type::Int64(), camel::core::uri::AddInt64, {twice, one});
+            const gc_node_ref_t rhs =
+                operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, rhsIndex});
+            const gc_node_ref_t part = sumOfCotangents(ctx, elemType, lhs, rhs);
+            if (part == rt::kInvalidNodeRef) {
+                // No addition for this cotangent space: the walk has recorded it, and the member
+                // refuses with the cause it names. The whole draft goes with the refusal.
+                return rt::kInvalidNodeRef;
+            }
+            draft.setRegionResult(eachRegion, part);
+            draft.setInsertRegion(bodyRegion);
+            const gc_node_ref_t pairCount =
+                draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            {
+                const std::array<gc_node_ref_t, 2> pairWith{part, pairCount};
+                draft.setWithInputs(pairs, pairWith);
+            }
+            const gc_node_ref_t rem =
+                operOf(ctx, Type::Int64(), camel::core::uri::ModuloInt64, {bodyLen, two});
+            const gc_node_ref_t odd =
+                operOf(ctx, Type::Bool(), camel::core::uri::EqualsInt64, {rem, one});
+            const gc_node_ref_t lastIndex =
+                operOf(ctx, Type::Int64(), camel::core::uri::SubInt64, {bodyLen, one});
+            const gc_node_ref_t last =
+                operOf(ctx, elemType, camel::core::uri::IndexArr, {bodyLayer, lastIndex});
+            // `append` takes the array as its norm input and the value to add as its `with` input,
+            // the way the builder writes a repeated append.
+            const gc_node_ref_t appended =
+                operOf(ctx, arrayType, camel::core::uri::StructAppendArr, {pairs});
+            draft.setWithInputs(appended, std::span<const gc_node_ref_t>(&last, 1));
+            const uint32_t oddOuter  = draft.insertRegion();
+            const gc_node_ref_t next = ctx.transaction->pick(
+                rt::At{.region = oddOuter},
+                odd,
+                2,
+                [&](size_t arm, const rt::At &) -> gc_node_ref_t {
+                    return arm == 0 ? appended : pairs;
+                },
+                arrayType);
+            draft.setInsertRegion(bodyRegion);
+            draft.setRegionResult(bodyRegion, next);
+            {
+                const std::array<gc_node_ref_t, 3> loopWith{
+                    draft.region(bodyRegion).result,
+                    draft.region(condRegion).result,
+                    round};
+                draft.setWithInputs(loop, loopWith);
+            }
+            draft.setInsertRegion(treeArm);
+            const gc_node_ref_t top =
+                operOf(ctx, elemType, camel::core::uri::IndexArr, {loop, zeroIndex});
+            draft.setInsertRegion(outer);
+            return top;
+        },
+        elemType);
 }
 
 /// The zero of a value the round read from outside: the value's own zero, shaped by the value the
